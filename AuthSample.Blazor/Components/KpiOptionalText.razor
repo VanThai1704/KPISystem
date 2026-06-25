@@ -1,0 +1,13 @@
+@if (string.IsNullOrWhiteSpace(Value) || Value == "-")
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary">@EmptyText</MudText>
+}
+else
+{
+    <MudText Typo="Typo.body2">@Value</MudText>
+}
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string EmptyText { get; set; } = "—";
+}

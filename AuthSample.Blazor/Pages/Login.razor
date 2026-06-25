@@ -1,0 +1,114 @@
+@page "/login"
+@layout EmptyLayout
+@using AuthSample.Blazor.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IAuthApiService AuthApiService
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Đăng nhập - KPI System</PageTitle>
+
+<KpiAuthCenter>
+    <MudPaper Class="pa-6" Style="max-width: 420px; width: 100%;" Elevation="2">
+        <MudStack AlignItems="AlignItems.Center" Spacing="1" Class="mb-5">
+            <MudAvatar Size="Size.Large" Class="kpi-auth-logo">
+                <MudIcon Icon="@Icons.Material.Filled.Assessment" Size="Size.Large" />
+            </MudAvatar>
+            <MudText Typo="Typo.h5" Class="kpi-auth-title">Hệ thống Quản lý KPI</MudText>
+            <MudText Typo="Typo.body2" Class="kpi-auth-subtitle">Đăng nhập để tiếp tục</MudText>
+        </MudStack>
+
+        <EditForm Model="_model" OnValidSubmit="HandleLoginAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <MudTextField @bind-Value="_model.Username"
+                          Label="Tên đăng nhập"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Class="mb-3"
+                          Required="true"
+                          For="@(() => _model.Username)" />
+
+            <MudTextField @bind-Value="_model.Password"
+                          Label="Mật khẩu"
+                          Variant="Variant.Outlined"
+                          InputType="InputType.Password"
+                          Margin="Margin.Dense"
+                          Class="mb-3"
+                          Required="true"
+                          For="@(() => _model.Password)" />
+
+            @if (!string.IsNullOrWhiteSpace(_errorMessage))
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-3" Variant="Variant.Outlined" Dense="true">@_errorMessage</MudAlert>
+            }
+
+            <MudButton ButtonType="ButtonType.Submit"
+                       Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Size="Size.Large"
+                       FullWidth="true"
+                       Disabled="@_isSubmitting"
+                       Class="mt-2">
+                @if (_isSubmitting)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                    <MudText Class="ms-2">Đang xử lý...</MudText>
+                }
+                else
+                {
+                    <MudText>Đăng nhập</MudText>
+                }
+            </MudButton>
+        </EditForm>
+    </MudPaper>
+</KpiAuthCenter>
+
+@code {
+    private readonly LoginViewModel _model = new();
+    private bool _isSubmitting;
+    private string? _errorMessage;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (authState.User.Identity?.IsAuthenticated == true)
+            {
+                NavigationManager.NavigateTo("/", replace: true);
+            }
+        }
+        catch
+        {
+            // JS chưa sẵn sàng — bỏ qua, vẫn hiển thị form đăng nhập
+        }
+    }
+
+    private async Task HandleLoginAsync()
+    {
+        _errorMessage = null;
+        _isSubmitting = true;
+
+        try
+        {
+            var result = await AuthApiService.LoginAsync(_model);
+
+            if (result.IsSuccess)
+            {
+                NavigationManager.NavigateTo("/");
+            }
+            else
+            {
+                _errorMessage = result.ErrorMessage;
+            }
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}

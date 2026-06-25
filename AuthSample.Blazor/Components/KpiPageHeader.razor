@@ -1,0 +1,28 @@
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2 flex-wrap">
+    @if (!string.IsNullOrEmpty(Icon))
+    {
+        <MudAvatar Size="Size.Medium" Color="Color.Primary" Variant="Variant.Outlined">
+            <MudIcon Icon="@Icon" />
+        </MudAvatar>
+    }
+    <MudStack Spacing="0" Class="flex-grow-1">
+        <MudText Typo="Typo.h5">@Title</MudText>
+        @if (!string.IsNullOrWhiteSpace(Subtitle))
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@Subtitle</MudText>
+        }
+    </MudStack>
+    @if (Actions != null)
+    {
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="flex-wrap">
+            @Actions
+        </MudStack>
+    }
+</MudStack>
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

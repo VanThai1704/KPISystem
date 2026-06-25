@@ -1,0 +1,451 @@
+@page "/kpievaluation/{Id:int}"
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IEvaluationApiService EvaluationService
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@attribute [Authorize]
+
+<PageTitle>@_pageTitle</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="_breadcrumbs" />
+
+    <KpiPageHeader Title="@_pageTitle"
+                   Icon="@Icons.Material.Filled.Description"
+                   Subtitle="@(evaluation != null ? $"{evaluation.EvaluateeName} · {evaluation.PeriodName}" : "Đang tải...")">
+        <Actions>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="kpi-header-btn"
+                       StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="BackToList">
+                Quay lại
+            </MudButton>
+        </Actions>
+    </KpiPageHeader>
+
+    @if (isLoading)
+    {
+        <MudPaper Class="kpi-skeleton-block pa-4" Elevation="0">
+            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="120px" Class="mb-3" />
+            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="200px" Class="mb-3" />
+            <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="280px" />
+        </MudPaper>
+    }
+    else if (evaluation == null)
+    {
+        <KpiContentCard>
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Icon="@Icons.Material.Filled.ErrorOutline">
+                Không tìm thấy phiếu đánh giá hoặc bạn không có quyền xem.
+            </MudAlert>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="BackToList">
+                Quay lại danh sách
+            </MudButton>
+        </KpiContentCard>
+    }
+    else
+    {
+        <KpiEvaluationGeneralCard Evaluation="evaluation"
+                                  IsStepCompleted="_step.IsStepCompleted"
+                                  HasCompletedMyStep="_step.HasCompletedMyStep"
+                                  IsNotMyTurnYet="_step.IsNotMyTurnYet"
+                                  IsAdminViewOnly="_step.IsAdminViewOnly" />
+
+        <KpiContentCard Title="Quy trình & lịch sử đánh giá" Class="mb-4">
+            <KpiEvaluationWorkflowPanel @ref="_workflowPanel"
+                                        EvaluationId="evaluation.Id"
+                                        ShowSummary="true"
+                                        AutoLoad="false" />
+        </KpiContentCard>
+
+        <KpiEvaluationFreeTextSections Sections="@KpiEvaluationCriteriaHelper.GetFreeTextSections(evaluation)"
+                                       CanEditField="_step.CanEditFreeTextFieldForUi"
+                                       OnCheckboxChanged="OnFormFieldCheckboxChanged" />
+
+        @if (criteriaRows.Any())
+        {
+            <KpiEvaluationCriteriaTable Rows="criteriaRows"
+                                        TargetRole="@evaluation.TemplateTargetRole"
+                                        IsMiddleManagerPipeline="_step.IsMiddleManagerPipeline"
+                                        IsStepCompleted="_step.IsStepCompleted"
+                                        CanEditSelfScore="_step.CanEditSelfScore()"
+                                        CanEditManagerScore="CanEditManagerScore" />
+        }
+
+        <KpiEvaluationActionBar IsStepCompleted="_step.IsStepCompleted"
+                                ShowSaveDraft="HasEditableFreeTextFields() || HasEditableScoreFields()"
+                                ShowSubmit="CanSubmitCurrentStep() && !_step.UsesSeniorManagerActionBar"
+                                ShowApprove="CanSubmitCurrentStep() && _step.UsesSeniorManagerActionBar"
+                                ShowReject="CanRejectCurrentStep()"
+                                SaveDraftLabel="@(_step.UsesSeniorManagerActionBar ? "Lưu nháp" : "Lưu kê khai")"
+                                SubmitLabel="@KpiEvaluationWorkflowHelper.SubmitActionLabel(_roles, _step.IsEvaluateeSelfDeclarePhase)"
+                                TotalScore="evaluation.TotalScore"
+                                OnSaveDraft="SaveDraft"
+                                OnSubmit="ShowConfirmDialog"
+                                OnReject="ShowRejectDialog" />
+    }
+</KpiPageShell>
+
+<KpiConfirmDialog @bind-Visible="isConfirmDialogOpen"
+                  Title="@_confirmTitle"
+                  Message="@_confirmMessage"
+                  Detail="@_confirmDetail"
+                  ConfirmText="@_confirmButtonText"
+                  ConfirmColor="@_confirmColor"
+                  Icon="@_confirmIcon"
+                  OnConfirm="ConfirmSave" />
+
+<KpiRejectConfirmDialog @bind-Visible="isRejectDialogOpen" OnConfirm="ConfirmReject" />
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private bool isLoading = true;
+    private EvaluationDto? evaluation;
+    private KpiUserRoles _roles = new();
+    private KpiEvaluationStepContext _step = null!;
+    private List<KpiEvaluationCriteriaRow> criteriaRows = new();
+    private bool isConfirmDialogOpen;
+    private bool isRejectDialogOpen;
+    private KpiEvaluationWorkflowPanel? _workflowPanel;
+    private string _listBackUrl = "/pending";
+    private string _listBackLabel = "Chờ đánh giá";
+
+    private List<KpiBreadcrumbItem> _breadcrumbs = new();
+    private string _pageTitle = "Chi tiết phiếu đánh giá";
+
+    private string _confirmTitle = "Xác nhận";
+    private string _confirmMessage = "";
+    private string? _confirmDetail;
+    private string _confirmButtonText = "Xác nhận";
+    private Color _confirmColor = Color.Primary;
+    private string _confirmIcon = Icons.Material.Filled.HelpOutline;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            _roles = KpiUserRoles.From(authState.User);
+            _step = new KpiEvaluationStepContext(_roles);
+            ConfigureBackNavigation(authState.User);
+            await LoadEvaluation(Id);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Lỗi khởi tạo: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+
+
+    private async Task LoadEvaluation(int id)
+    {
+        isLoading = true;
+        try
+        {
+            evaluation = await EvaluationService.GetEvaluationAsync(id);
+            if (evaluation != null)
+            {
+                _pageTitle = EvaluationFormLabels.DetailPageTitle(evaluation);
+                _breadcrumbs = new List<KpiBreadcrumbItem>
+                {
+                    new() { Text = "Trang chủ", Href = "/" },
+                    new() { Text = _listBackLabel, Href = _listBackUrl },
+                    new() { Text = _pageTitle, Disabled = true }
+                };
+                _step.Refresh(evaluation);
+                criteriaRows = KpiEvaluationCriteriaHelper.LoadRows(evaluation);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Lỗi tải phiếu: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ConfigureBackNavigation(System.Security.Claims.ClaimsPrincipal user)
+    {
+        if (user.IsInRole(RoleConstants.Employee)
+            && !user.IsInRole(RoleConstants.Admin)
+            && !user.IsInRole(RoleConstants.HR)
+            && !user.IsInRole(RoleConstants.MiddleManager)
+            && !user.IsInRole(RoleConstants.SeniorManager))
+        {
+            _listBackUrl = "/myEval";
+            _listBackLabel = "Phiếu của tôi";
+        }
+        else if (user.IsInRole(RoleConstants.Admin)
+                 && !user.IsInRole(RoleConstants.HR)
+                 && !user.IsInRole(RoleConstants.MiddleManager)
+                 && !user.IsInRole(RoleConstants.SeniorManager)
+                 && !user.IsInRole(RoleConstants.Employee))
+        {
+            _listBackUrl = "/admin/evaluations";
+            _listBackLabel = "Tất cả phiếu đánh giá";
+        }
+        else
+        {
+            _listBackUrl = "/pending";
+            _listBackLabel = "Chờ đánh giá";
+        }
+
+        _breadcrumbs = new List<KpiBreadcrumbItem>
+        {
+            new() { Text = "Trang chủ", Href = "/" },
+            new() { Text = _listBackLabel, Href = _listBackUrl },
+            new() { Text = "Chi tiết phiếu", Disabled = true }
+        };
+    }
+
+    private void BackToList() => NavigationManager.NavigateTo(_listBackUrl);
+
+    private void ShowConfirmDialog()
+    {
+        var content = KpiEvaluationWorkflowHelper.BuildConfirmDialog(_step, _roles);
+        _confirmTitle = content.Title;
+        _confirmMessage = content.Message;
+        _confirmDetail = content.Detail;
+        _confirmButtonText = content.ConfirmText;
+        _confirmColor = content.ConfirmColor;
+        _confirmIcon = content.Icon;
+        isConfirmDialogOpen = true;
+    }
+
+    private async Task ConfirmSave()
+    {
+        if (evaluation == null)
+            return;
+
+        var validationRoles = _step.GetValidationRoles();
+        var hasMiddleManagerStep = evaluation.Steps.Any(s =>
+            string.Equals(s.AssignedRole, RoleConstants.MiddleManager, StringComparison.OrdinalIgnoreCase));
+        var skipScores = _step.IsDualHrSmScoreWindow || (_step.IsSeniorManagerStep && hasMiddleManagerStep);
+
+        var validation = KpiEvaluationSubmitValidator.ValidateContent(
+            evaluation, validationRoles, criteriaRows, skipScores);
+        if (!validation.IsValid)
+        {
+            Snackbar.Add(validation.ErrorMessage!, Severity.Error);
+            return;
+        }
+
+        if (_step.IsDualHrSmScoreWindow)
+        {
+            await SaveScores();
+            return;
+        }
+
+        if (_step.IsSeniorManagerStep)
+        {
+            await CalculateTotal();
+            return;
+        }
+
+        if (KpiEvaluationSubmitValidator.HasEditableScores(criteriaRows, _step)
+            && !CollectEditableScores().Any())
+        {
+            Snackbar.Add("Chưa chấm điểm cho các tiêu chí bắt buộc. Vui lòng nhập điểm trước khi nộp.", Severity.Error);
+            return;
+        }
+
+        await SaveScores();
+    }
+
+    private async Task SaveScores()
+    {
+        if (evaluation == null) return;
+
+        if (HasEditableFreeTextFields())
+        {
+            var freeTextSaved = await SaveFreeText(showSuccessMessage: false);
+            if (!freeTextSaved) return;
+        }
+
+        var pendingScores = CollectEditableScores();
+        if (HasEditableScoreFields() && pendingScores.Count == 0)
+        {
+            Snackbar.Add("Chưa chấm điểm. Không thể nộp phiếu khi chưa nhập điểm các tiêu chí.", Severity.Error);
+            return;
+        }
+
+        var actionName = _step.UsesSeniorManagerActionBar
+            ? "Phê duyệt"
+            : KpiEvaluationWorkflowHelper.SubmitActionLabel(_roles, _step.IsEvaluateeSelfDeclarePhase);
+        var (success, errorMessage) = await EvaluationService.SubmitScoresAsync(evaluation.Id, pendingScores);
+        if (success)
+        {
+            Snackbar.Add($"{actionName} thành công. Bạn không thể sửa đổi nữa.", Severity.Success);
+            BackToList();
+        }
+        else
+        {
+            Snackbar.Add(errorMessage ?? $"{actionName} thất bại. Có thể bạn đã thực hiện bước này rồi.", Severity.Error);
+        }
+    }
+
+    private bool HasEditableFreeTextFields() =>
+        evaluation?.Sections
+            .SelectMany(s => s.FormFields)
+            .Any(f => _step.CanEditFreeTextField(f.AssignedRole)) == true;
+
+    private bool HasEditableScoreFields() =>
+        criteriaRows.Any(c => !c.IsSectionHeader
+            && (_step.CanEditSelfScore() || _step.CanEditColumn2(c.EvaluatedBy)));
+
+    private bool CanSubmitCurrentStep() =>
+        evaluation != null && _step.CanSubmitCurrentStep(evaluation);
+
+    private bool CanRejectCurrentStep() =>
+        evaluation != null
+        && CanSubmitCurrentStep()
+        && _step.ActiveStepCanReject;
+
+    private void ShowRejectDialog() => isRejectDialogOpen = true;
+
+    private async Task ConfirmReject(string reason)
+    {
+        if (evaluation == null)
+            return;
+
+        var (success, error) = await EvaluationService.RejectEvaluationAsync(evaluation.Id, reason);
+        if (success)
+        {
+            Snackbar.Add("Đã trả phiếu về bước trước. Người xử lý bước trước có thể chỉnh sửa lại.", Severity.Success);
+            // Sau khi trả về thành công, thoát khỏi màn hình chi tiết để tránh người dùng tiếp tục thao tác trên phiếu
+            // (phiếu đã đổi bước và không còn thuộc lượt xử lý hiện tại).
+            BackToList();
+            return;
+        }
+        else
+        {
+            Snackbar.Add(error ?? "Trả về thất bại", Severity.Error);
+        }
+    }
+
+    private async Task<bool> SaveFreeText(bool showSuccessMessage = true)
+    {
+        if (evaluation == null) return false;
+
+        var pendingFields = evaluation.Sections
+            .SelectMany(s => s.FormFields)
+            .Where(f => _step.CanEditFreeTextField(f.AssignedRole))
+            .Select(f => new SubmitFreeTextDto
+            {
+                EvaluationId = evaluation.Id,
+                FormFieldId = f.FormFieldId,
+                Value = f.Value
+            })
+            .ToList();
+
+        if (!pendingFields.Any())
+            return true;
+
+        var (success, error) = await EvaluationService.SubmitFreeTextAsync(evaluation.Id, pendingFields);
+        if (success)
+        {
+            if (showSuccessMessage)
+                Snackbar.Add(KpiEvaluationWorkflowHelper.DraftSaveSuccessLabel(_step.UsesSeniorManagerActionBar), Severity.Success);
+            return true;
+        }
+
+        Snackbar.Add(error ?? KpiEvaluationWorkflowHelper.DraftSaveFailureLabel(_step.UsesSeniorManagerActionBar), Severity.Error);
+        return false;
+    }
+
+    private async Task SaveDraft()
+    {
+        if (evaluation == null) return;
+
+        bool hasSavedSomething = false;
+
+        // 1. Lưu freetext
+        if (HasEditableFreeTextFields())
+        {
+            var freeTextSaved = await SaveFreeText(showSuccessMessage: false);
+            if (!freeTextSaved)
+            {
+                Snackbar.Add(KpiEvaluationWorkflowHelper.DraftSaveFailureLabel(_step.UsesSeniorManagerActionBar), Severity.Error);
+                return;
+            }
+            hasSavedSomething = true;
+        }
+
+        var pendingScores = CollectEditableScores();
+        if (pendingScores.Any())
+        {
+            var (scoresSaved, scoresError) = await EvaluationService.SaveScoresDraftAsync(evaluation.Id, pendingScores);
+            if (!scoresSaved)
+            {
+                Snackbar.Add(scoresError ?? "Lưu điểm thất bại", Severity.Error);
+                return;
+            }
+            hasSavedSomething = true;
+        }
+
+        if (hasSavedSomething)
+            Snackbar.Add(KpiEvaluationWorkflowHelper.DraftSaveSuccessLabel(_step.UsesSeniorManagerActionBar), Severity.Success);
+        else
+            Snackbar.Add("Không có thay đổi nào để lưu", Severity.Info);
+    }
+
+    private async Task CalculateTotal()
+    {
+        if (evaluation == null) return;
+
+        if (HasEditableFreeTextFields())
+        {
+            var freeTextSaved = await SaveFreeText(showSuccessMessage: false);
+            if (!freeTextSaved) return;
+        }
+
+        var hasMiddleManagerStep = evaluation.Steps.Any(s =>
+            string.Equals(s.AssignedRole, RoleConstants.MiddleManager, StringComparison.OrdinalIgnoreCase));
+
+        if (!hasMiddleManagerStep && HasEditableScoreFields())
+        {
+            var pendingScores = CollectEditableScores();
+            if (pendingScores.Any())
+            {
+                var (scoresSaved, scoresError) = await EvaluationService.SaveScoresDraftAsync(evaluation.Id, pendingScores);
+                if (!scoresSaved)
+                {
+                    Snackbar.Add(scoresError ?? "Lưu điểm thất bại", Severity.Error);
+                    return;
+                }
+            }
+        }
+
+        var (total, totalError) = await EvaluationService.CalculateTotalScoreAsync(evaluation.Id);
+        if (total.HasValue)
+        {
+            Snackbar.Add($"Phê duyệt thành công. Điểm tổng: {total.Value:0.00}", Severity.Success);
+            BackToList();
+        }
+        else
+        {
+            Snackbar.Add(totalError ?? "Tổng hợp thất bại", Severity.Error);
+        }
+    }
+
+    private bool CanEditManagerScore(string evaluatedBy) => _step.CanEditColumn2(evaluatedBy);
+
+    private List<SubmitScoreDto> CollectEditableScores() =>
+        evaluation == null
+            ? new()
+            : KpiEvaluationWorkflowHelper.CollectEditableScores(evaluation, _step, criteriaRows);
+
+    private void OnFormFieldCheckboxChanged(FormFieldCheckboxChangeArgs args) =>
+        KpiEvaluationFormFieldHelper.ApplyCheckboxChange(args.Section, args.Field, args.Value);
+}

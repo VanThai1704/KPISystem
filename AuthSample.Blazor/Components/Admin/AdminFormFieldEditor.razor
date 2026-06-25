@@ -1,0 +1,139 @@
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Models
+
+@{
+    var indentPx = Depth * 28;
+}
+
+<div class="d-flex align-start gap-2 mb-2 pa-2 rounded" style="margin-left: @(indentPx)px; border: 1px solid var(--mud-palette-lines-default); background: @(Depth > 0 ? "var(--mud-palette-background-grey)" : "transparent");">
+    <div class="flex-grow-1">
+        <MudGrid>
+            <MudItem xs="12" sm="5">
+                <MudTextField T="string" Label="Nhãn hiển thị" @bind-Value="Field.Label" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="6" sm="2">
+                <MudSelect T="string" Label="Loại trường" @bind-Value="Field.FieldType" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem Value="@("textarea")">Văn bản dài</MudSelectItem>
+                    <MudSelectItem Value="@("text")">Văn bản ngắn</MudSelectItem>
+                    <MudSelectItem Value="@("checkbox")">Checkbox</MudSelectItem>
+                    <MudSelectItem Value="@("group")">Nhóm con</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudSelect T="string" Label="Người nhập" @bind-Value="Field.AssignedRole" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem Value="@(RoleConstants.Employee)">Nhân viên (NV)</MudSelectItem>
+                    <MudSelectItem Value="@(RoleConstants.MiddleManager)">QLTT</MudSelectItem>
+                    <MudSelectItem Value="@(RoleConstants.HR)">HR</MudSelectItem>
+                    <MudSelectItem Value="@(RoleConstants.SeniorManager)">QLCC</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="2" Class="d-flex align-center gap-1 flex-wrap">
+                <MudCheckBox T="bool" @bind-Value="Field.IsRequired" Label="Bắt buộc" Dense="true" Color="Color.Primary" />
+            </MudItem>
+        </MudGrid>
+    </div>
+    <div class="d-flex flex-column gap-1 mt-1" style="min-width: 80px;">
+        @if (Field.FieldType == "group" || Field.FieldType == "checkbox")
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
+                           Size="Size.Small"
+                           Color="Color.Primary"
+                           OnClick="AddChild"
+                           Title="Thêm trường con" />
+        }
+        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small"
+                       OnClick="@(() => OnMoveUp.InvokeAsync(Field))"
+                       Disabled="IsFirst"
+                       Title="Di chuyển lên" />
+        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small"
+                       OnClick="@(() => OnMoveDown.InvokeAsync(Field))"
+                       Disabled="IsLast"
+                       Title="Di chuyển xuống" />
+        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                       OnClick="@(() => OnDelete.InvokeAsync(Field))"
+                       Title="Xóa trường" />
+    </div>
+</div>
+
+@if (Field.Children.Any())
+{
+    @foreach (var child in Field.Children.OrderBy(c => c.DisplayOrder).ToList())
+    {
+        var c = child;
+        <AdminFormFieldEditor @key="@(c.TempKey ?? c.Id.ToString())"
+                              Field="c"
+                              Depth="@(Depth + 1)"
+                              DefaultRole="@DefaultRole"
+                              IsFirst="@(Field.Children.OrderBy(f => f.DisplayOrder).FirstOrDefault() == c)"
+                              IsLast="@(Field.Children.OrderBy(f => f.DisplayOrder).LastOrDefault() == c)"
+                              OnMoveUp="@((f) => MoveChildUp(f))"
+                              OnMoveDown="@((f) => MoveChildDown(f))"
+                              OnDelete="@((f) => RemoveChild(f))" />
+    }
+}
+
+@code {
+    [Parameter] public AdminFormFieldDto Field { get; set; } = null!;
+    [Parameter] public int Depth { get; set; }
+    [Parameter] public string DefaultRole { get; set; } = string.Empty;
+    [Parameter] public bool IsFirst { get; set; }
+    [Parameter] public bool IsLast { get; set; }
+    [Parameter] public EventCallback<AdminFormFieldDto> OnMoveUp { get; set; }
+    [Parameter] public EventCallback<AdminFormFieldDto> OnMoveDown { get; set; }
+    [Parameter] public EventCallback<AdminFormFieldDto> OnDelete { get; set; }
+
+    private void AddChild()
+    {
+        var maxOrder = Field.Children.Any() ? Field.Children.Max(f => f.DisplayOrder) : 0;
+        Field.Children.Add(new AdminFormFieldDto
+        {
+            Label = $"Trường con {Field.Children.Count + 1}",
+            FieldType = "textarea",
+            AssignedRole = string.IsNullOrWhiteSpace(DefaultRole) ? Field.AssignedRole : DefaultRole,
+            DisplayOrder = maxOrder + 1,
+            IsRequired = false,
+            TempKey = Guid.NewGuid().ToString("N")
+        });
+        StateHasChanged();
+    }
+
+    private void RemoveChild(AdminFormFieldDto child)
+    {
+        Field.Children.Remove(child);
+        ReorderFields(Field.Children);
+        StateHasChanged();
+    }
+
+    private void MoveChildUp(AdminFormFieldDto child)
+    {
+        var ordered = Field.Children.OrderBy(f => f.DisplayOrder).ToList();
+        var index = ordered.IndexOf(child);
+        if (index > 0)
+        {
+            var prev = ordered[index - 1];
+            (prev.DisplayOrder, child.DisplayOrder) = (child.DisplayOrder, prev.DisplayOrder);
+            StateHasChanged();
+        }
+    }
+
+    private void MoveChildDown(AdminFormFieldDto child)
+    {
+        var ordered = Field.Children.OrderBy(f => f.DisplayOrder).ToList();
+        var index = ordered.IndexOf(child);
+        if (index >= 0 && index < ordered.Count - 1)
+        {
+            var next = ordered[index + 1];
+            (next.DisplayOrder, child.DisplayOrder) = (child.DisplayOrder, next.DisplayOrder);
+            StateHasChanged();
+        }
+    }
+
+    private static void ReorderFields(List<AdminFormFieldDto> fields)
+    {
+        var ordered = fields.OrderBy(f => f.DisplayOrder).ToList();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].DisplayOrder = i + 1;
+        }
+    }
+}

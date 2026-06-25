@@ -1,0 +1,148 @@
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+
+<KpiContentCard Title="Thông tin chung">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" sm="6" md="4">
+            <KpiInfoField Label="@EvaluateeCodeLabel">
+                <KpiEmployeeCode Code="@Evaluation.EvaluateeCode" />
+            </KpiInfoField>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4">
+            <KpiInfoField Label="Họ tên">
+                <MudText Typo="Typo.body1" Style="font-weight: 600;">@Evaluation.EvaluateeName</MudText>
+            </KpiInfoField>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4">
+            <KpiInfoField Label="Chức vụ">
+                <MudText Typo="Typo.body1">@(Evaluation.EvaluateeTitle ?? "—")</MudText>
+            </KpiInfoField>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4">
+            <KpiInfoField Label="Phòng ban">
+                <MudText Typo="Typo.body1">@(Evaluation.EvaluateeDepartment ?? "—")</MudText>
+            </KpiInfoField>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4">
+            <KpiInfoField Label="Kỳ đánh giá">
+                <MudText Typo="Typo.body1">@Evaluation.PeriodName</MudText>
+            </KpiInfoField>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4">
+            <KpiInfoField Label="Mẫu đánh giá">
+                <MudText Typo="Typo.body1">@Evaluation.TemplateName</MudText>
+            </KpiInfoField>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4">
+            <KpiInfoField Label="Trạng thái">
+                <KpiStatusChip Evaluation="Evaluation" />
+            </KpiInfoField>
+        </MudItem>
+    </MudGrid>
+
+    @if (Evaluation.Steps.Any())
+    {
+        var isParallelQltt = EvaluationWorkflowStepResolver.IsParallelHrQlttWindow(Evaluation);
+        var isParallelHrSm = EvaluationWorkflowStepResolver.IsParallelHrSmWindow(Evaluation);
+        var isParallelQlttQlcc = EvaluationWorkflowStepResolver.IsParallelQlttQlccWindow(Evaluation);
+        <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-3">
+            @foreach (var step in Evaluation.Steps.OrderBy(s => s.StepOrder))
+            {
+                var isActive = EvaluationWorkflowStepResolver.IsStepVisuallyActive(step, Evaluation);
+                <MudChip T="string" Size="Size.Small"
+                         Color="@EvaluationDisplayHelper.GetStepChipColor(step.Status, isActive)"
+                         Variant="Variant.Filled"
+                         Icon="@(EvaluationWorkflowStepResolver.IsCompletedStatus(step.Status) ? Icons.Material.Filled.CheckCircle : null)">
+                    @step.StepName
+                </MudChip>
+            }
+        </MudStack>
+
+            @if (isParallelQlttQlcc)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mt-3"
+                          Icon="@Icons.Material.Filled.SyncAlt">
+                    Bạn được <strong>QLTT đánh giá</strong> và <strong>QLCC phê duyệt</strong> trên cùng phiếu (luồng song song).
+                    Chấm điểm QLTT rồi bấm <strong>Phê duyệt &amp; hoàn tất</strong> để hoàn tất cả hai bước.
+                </MudAlert>
+            }
+            else if (EvaluationFormLabels.IsQlCapCaoForm(Evaluation))
+            {
+                var hasMiddleManagerStep = Evaluation.Steps.Any(s =>
+                    string.Equals(s.AssignedRole, RoleConstants.MiddleManager, StringComparison.OrdinalIgnoreCase));
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mt-3"
+                          Icon="@Icons.Material.Filled.AccountTree">
+                    <strong>@EvaluationFormLabels.FormNameQlCapCao:</strong> NS tự đánh giá @(hasMiddleManagerStep ? "→ QLTT đánh giá" : "") → QLCC phê duyệt
+                </MudAlert>
+            }
+            else if (EvaluationWorkflowStepResolver.IsMiddleManagerPipeline(Evaluation))
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mt-3"
+                          Icon="@Icons.Material.Filled.AccountTree">
+                    <strong>@EvaluationFormLabels.FormNameQlCapTrung:</strong> NS tự đánh giá → QLTT đánh giá → QLCC phê duyệt
+                </MudAlert>
+            }
+        else if (isParallelQltt)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mt-3"
+                      Icon="@Icons.Material.Filled.SyncAlt">
+                Bạn được chấm <strong>QLTT</strong> và <strong>HR</strong> trên cùng phiếu (luồng song song).
+                Hoàn thành cả hai phần rồi bấm <strong>Duyệt điểm</strong>.
+            </MudAlert>
+        }
+        else if (isParallelHrSm)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mt-3"
+                      Icon="@Icons.Material.Filled.SyncAlt">
+                Bạn được <strong>HR đánh giá</strong> và <strong>QLCC phê duyệt tổng điểm</strong> trên cùng phiếu (song song).
+                Hoàn thành phần HR và kê khai QLCC rồi bấm <strong>Phê duyệt &amp; hoàn tất</strong>.
+            </MudAlert>
+        }
+    }
+
+    @if (Evaluation.Status == EvaluationStatusConstants.Completed)
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Class="mt-3" Icon="@Icons.Material.Filled.TaskAlt">
+            Phiếu đánh giá đã hoàn tất toàn bộ quy trình.
+        </MudAlert>
+    }
+    else if (HasCompletedMyStep && !(!IsStepCompleted))
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Class="mt-3">
+            Bạn đã hoàn thành phần của mình. Không thể chỉnh sửa thêm.
+        </MudAlert>
+    }
+    else if (IsAdminViewOnly)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-3" Icon="@Icons.Material.Filled.Visibility">
+            Bạn đang xem với quyền Quản trị. Admin không được chấm điểm, chỉnh sửa hay duyệt phiếu (kể cả phiếu đã gán lại / trả về).
+        </MudAlert>
+    }
+    else if (IsNotMyTurnYet)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-3" Icon="@Icons.Material.Filled.HourglassEmpty">
+            @if (EvaluationFormLabels.IsQlCapCaoForm(Evaluation))
+            {
+                <text>Chưa đến lượt của bạn. Phiếu QL cấp cao đang chờ QLCC phê duyệt.</text>
+            }
+            else if (EvaluationWorkflowStepResolver.IsMiddleManagerPipeline(Evaluation))
+            {
+                <text>Chưa đến lượt của bạn. Phiếu QL cấp trung đang chờ QLTT đánh giá hoặc QLCC phê duyệt.</text>
+            }
+            else
+            {
+                <text>Chưa đến lượt của bạn. Vui lòng chờ bước trước hoàn thành.</text>
+            }
+        </MudAlert>
+    }
+</KpiContentCard>
+
+@code {
+    [Parameter, EditorRequired] public EvaluationDto Evaluation { get; set; } = default!;
+    [Parameter] public bool IsStepCompleted { get; set; }
+    [Parameter] public bool HasCompletedMyStep { get; set; }
+    [Parameter] public bool IsNotMyTurnYet { get; set; }
+    [Parameter] public bool IsAdminViewOnly { get; set; }
+
+    private string EvaluateeCodeLabel => EvaluationFormLabels.EvaluateeCodeLabel(Evaluation.TemplateTargetRole);
+}

@@ -1,0 +1,22 @@
+﻿@page "/not-found"
+@layout MainLayout
+@inject NavigationManager NavigationManager
+
+<PageTitle>Không tìm thấy trang</PageTitle>
+
+<KpiPageShell>
+    <KpiAuthCenter>
+        <MudPaper Class="pa-8 text-center" Style="max-width: 480px; width: 100%;" Elevation="2">
+            <MudIcon Icon="@Icons.Material.Filled.SearchOff" Color="Color.Primary" Class="kpi-error-icon mb-3" />
+            <MudText Typo="Typo.h5" Class="mb-2" Style="font-weight: 700;">Không tìm thấy trang</MudText>
+            <MudText Typo="Typo.body2" Class="kpi-auth-subtitle mb-5">
+                Đường dẫn không tồn tại hoặc đã bị thay đổi.
+            </MudText>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Home"
+                       OnClick="@(() => NavigationManager.NavigateTo("/"))">
+                Về trang chủ
+            </MudButton>
+        </MudPaper>
+    </KpiAuthCenter>
+</KpiPageShell>

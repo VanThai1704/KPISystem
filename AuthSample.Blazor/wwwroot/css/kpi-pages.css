@@ -1,0 +1,460 @@
+/* Nội dung trang — SaaS doanh nghiệp (sidebar tối + vùng sáng) */
+
+.kpi-page {
+    max-width: 1320px;
+    margin: 0 auto;
+}
+
+/* --- Tiêu đề trang --- */
+.kpi-page-header {
+    background: var(--kpi-surface);
+    border: 1px solid var(--kpi-border);
+    border-radius: var(--kpi-radius-lg);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem;
+    box-shadow: var(--kpi-shadow-sm);
+}
+
+.kpi-page-header-icon {
+    background: var(--kpi-primary-soft) !important;
+    color: var(--kpi-primary) !important;
+    width: 44px !important;
+    height: 44px !important;
+}
+
+.kpi-page-title {
+    font-weight: 600 !important;
+    color: var(--kpi-text) !important;
+    font-size: 1.25rem !important;
+    letter-spacing: -0.02em;
+}
+
+.kpi-page-subtitle {
+    color: var(--kpi-text-muted) !important;
+    margin-top: 0.2rem !important;
+}
+
+.kpi-header-btn ::deep.mud-button-outlined {
+    border-color: var(--kpi-border) !important;
+    color: var(--kpi-text) !important;
+}
+
+.kpi-loading {
+    display: flex;
+    justify-content: center;
+    padding: 4rem;
+}
+
+/* --- Card & filter --- */
+.kpi-filter-panel {
+    background: var(--kpi-surface) !important;
+    border: 1px solid var(--kpi-border);
+    border-radius: var(--kpi-radius);
+    box-shadow: var(--kpi-shadow-sm);
+    margin-bottom: 1rem;
+}
+
+.kpi-filter-title {
+    font-weight: 600;
+    color: var(--kpi-text-muted);
+    font-size: 0.8125rem;
+}
+
+.kpi-content-card {
+    background: var(--kpi-surface) !important;
+    border: 1px solid var(--kpi-border);
+    border-radius: var(--kpi-radius);
+    margin-bottom: 1rem;
+    box-shadow: var(--kpi-shadow-sm) !important;
+}
+
+.kpi-card-title {
+    font-weight: 600;
+    color: var(--kpi-text);
+    font-size: 0.9375rem;
+    padding-bottom: 0.75rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--kpi-border);
+}
+
+/* --- Bảng --- */
+.kpi-table {
+    border-radius: var(--kpi-radius);
+    overflow: hidden;
+    border: 1px solid var(--kpi-border);
+}
+
+.kpi-table ::deep thead th {
+    background: #f8fafc !important;
+    font-weight: 600 !important;
+    font-size: 0.75rem !important;
+    color: var(--kpi-text-muted) !important;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--kpi-border) !important;
+    padding: 0.75rem 1rem !important;
+}
+
+.kpi-table ::deep tbody td {
+    padding: 0.7rem 1rem !important;
+    font-size: 0.875rem;
+    color: var(--kpi-text);
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.kpi-table ::deep tbody tr:hover {
+    background: #f8fafc !important;
+}
+
+.kpi-table ::deep .mud-table-pagination {
+    border-top: 1px solid var(--kpi-border);
+    background: #f8fafc;
+}
+
+.kpi-assignment-table ::deep .mud-table-toolbar {
+    padding-bottom: 0.75rem;
+}
+
+.kpi-table-meta {
+    color: var(--kpi-text-muted) !important;
+    font-size: 0.8125rem;
+}
+
+.kpi-table-meta strong {
+    color: var(--kpi-text);
+}
+
+.kpi-cell-code {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.8125rem;
+    color: var(--kpi-primary);
+    background: var(--kpi-primary-soft);
+    padding: 0.15rem 0.5rem;
+    border-radius: 4px;
+    display: inline-block;
+}
+
+.kpi-cell-name {
+    font-weight: 600;
+    color: var(--kpi-text);
+}
+
+.kpi-cell-muted,
+.kpi-cell-empty {
+    color: var(--kpi-text-muted);
+    font-size: 0.8125rem;
+}
+
+.kpi-td-assign { min-width: 200px; max-width: 280px; }
+.kpi-td-status { text-align: center; width: 150px; }
+.kpi-table-select { max-width: 260px; }
+
+.kpi-assigned-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.6rem;
+    background: #f0fdf4;
+    color: #166534;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+}
+
+/* Badge trạng thái — pastel nhẹ, dễ đọc */
+.kpi-status-badge {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.kpi-status-badge--ok {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.kpi-status-badge--pending {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.kpi-status-badge--partial {
+    background: var(--kpi-primary-soft);
+    color: var(--kpi-primary);
+}
+
+.kpi-status-badge--draft {
+    background: #f1f5f9;
+    color: var(--kpi-text-muted);
+}
+
+/* --- Trang chủ --- */
+.kpi-home-welcome {
+    background: linear-gradient(135deg, #1e40af 0%, #1d4ed8 100%);
+    border-radius: var(--kpi-radius-lg);
+    padding: 1.5rem 1.75rem;
+    margin-bottom: 1.5rem;
+    box-shadow: var(--kpi-shadow-md);
+    color: #fff;
+}
+
+.kpi-home-welcome-title {
+    font-weight: 600 !important;
+    color: #fff !important;
+    font-size: 1.25rem !important;
+}
+
+.kpi-home-welcome-sub {
+    color: rgba(255, 255, 255, 0.88) !important;
+}
+
+.kpi-stat-card {
+    background: var(--kpi-surface);
+    border: 1px solid var(--kpi-border);
+    border-radius: var(--kpi-radius);
+    height: 100%;
+    box-shadow: var(--kpi-shadow-sm);
+    transition: box-shadow 0.2s ease;
+}
+
+.kpi-stat-card:hover {
+    box-shadow: var(--kpi-shadow-md);
+}
+
+.kpi-stat-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: var(--kpi-primary-soft);
+    color: var(--kpi-primary);
+    margin-right: 0.75rem;
+    flex-shrink: 0;
+}
+
+.kpi-section-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--kpi-text-muted);
+    margin-bottom: 0.75rem;
+}
+
+.kpi-quick-card {
+    background: var(--kpi-surface);
+    border: 1px solid var(--kpi-border);
+    border-radius: var(--kpi-radius);
+    height: 100%;
+    box-shadow: var(--kpi-shadow-sm);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kpi-quick-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--kpi-shadow-md);
+    border-color: #cbd5e1;
+}
+
+.kpi-quick-card ::deep .mud-card-actions {
+    border-top: 1px solid var(--kpi-border);
+    padding: 0.75rem 1rem;
+    background: #f8fafc;
+}
+
+.kpi-quick-avatar,
+.kpi-quick-card ::deep .kpi-quick-avatar {
+    background: var(--kpi-primary-soft) !important;
+    color: var(--kpi-primary) !important;
+    border: none !important;
+}
+
+.kpi-home-link {
+    justify-content: flex-start !important;
+    text-transform: none;
+    font-weight: 500;
+}
+
+/* --- Auth --- */
+.kpi-auth-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background: var(--kpi-bg);
+}
+
+.kpi-auth-card {
+    max-width: 400px;
+    width: 100%;
+    background: var(--kpi-surface) !important;
+    border: 1px solid var(--kpi-border);
+    border-radius: var(--kpi-radius-lg);
+    box-shadow: var(--kpi-shadow-md);
+}
+
+.kpi-auth-logo {
+    background: var(--kpi-primary-soft) !important;
+    color: var(--kpi-primary) !important;
+}
+
+.kpi-auth-title {
+    font-weight: 600 !important;
+    color: var(--kpi-text) !important;
+}
+
+.kpi-auth-subtitle {
+    color: var(--kpi-text-muted) !important;
+}
+
+.kpi-error-icon {
+    font-size: 3rem !important;
+    color: var(--kpi-text-muted) !important;
+}
+
+/* --- Breadcrumb --- */
+.kpi-breadcrumb {
+    padding: 0 !important;
+    margin-bottom: 0.75rem !important;
+}
+
+.kpi-breadcrumb ::deep .mud-breadcrumb-item a {
+    color: var(--kpi-text-muted);
+    font-size: 0.8125rem;
+}
+
+.kpi-breadcrumb ::deep .mud-breadcrumb-item a:hover {
+    color: var(--kpi-primary);
+}
+
+.kpi-breadcrumb ::deep .mud-breadcrumb-item:last-child {
+    color: var(--kpi-text);
+    font-weight: 500;
+}
+
+.kpi-dialog-detail {
+    color: var(--kpi-text-muted) !important;
+}
+
+/* --- Phiếu KPI --- */
+.kpi-info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1.25rem;
+}
+
+.kpi-info-item label {
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--kpi-text-muted);
+    margin-bottom: 0.25rem;
+}
+
+.kpi-info-item span,
+.kpi-info-item .kpi-cell-name {
+    font-size: 0.9375rem;
+    color: var(--kpi-text);
+}
+
+.kpi-workflow-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--kpi-border);
+}
+
+.kpi-step-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    background: #f1f5f9;
+    color: var(--kpi-text-muted);
+    border: 1px solid var(--kpi-border);
+}
+
+.kpi-step-chip--active {
+    background: var(--kpi-primary-soft);
+    color: var(--kpi-primary);
+    border-color: #bfdbfe;
+    font-weight: 600;
+}
+
+.kpi-step-chip--done {
+    background: #f0fdf4;
+    color: #166534;
+    border-color: #bbf7d0;
+}
+
+.kpi-readonly-field {
+    background: #f8fafc !important;
+    border: 1px solid var(--kpi-border) !important;
+    border-radius: 6px;
+    padding: 0.65rem 0.85rem !important;
+}
+
+.kpi-criteria-table ::deep .kpi-criteria-section-row td {
+    background: #f8fafc !important;
+    font-weight: 600;
+    color: var(--kpi-text) !important;
+}
+
+.kpi-criteria-table ::deep .mud-numeric-field {
+    max-width: 120px;
+}
+
+.kpi-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 1.25rem 0;
+    margin-top: 0.5rem;
+    border-top: 1px solid var(--kpi-border);
+}
+
+.kpi-score-summary {
+    background: var(--kpi-surface);
+    border: 1px solid var(--kpi-border);
+    border-radius: var(--kpi-radius-lg);
+    padding: 1.5rem;
+    margin-top: 1rem;
+    box-shadow: var(--kpi-shadow-sm);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.kpi-score-summary-label {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--kpi-text-muted);
+}
+
+.kpi-score-summary-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--kpi-primary);
+    letter-spacing: -0.02em;
+}
+
+.kpi-skeleton-block {
+    border-radius: var(--kpi-radius);
+    margin-bottom: 1rem;
+    border: 1px solid var(--kpi-border);
+    background: var(--kpi-surface);
+}

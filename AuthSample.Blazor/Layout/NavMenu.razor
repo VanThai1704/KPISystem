@@ -1,0 +1,100 @@
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Helpers
+
+<MudStack Class="kpi-nav-menu flex-grow-1" Justify="Justify.SpaceBetween">
+    <MudNavMenu Class="kpi-nav-menu-inner" Margin="Margin.Dense">
+        <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">
+            Trang chủ
+        </MudNavLink>
+
+        <AuthorizeView>
+            <Authorized Context="authUser">
+                <MudNavGroup Title="Đánh giá KPI" Icon="@Icons.Material.Filled.Assessment" Expanded="true">
+                    <MudNavLink Href="/pending" Icon="@Icons.Material.Filled.AssignmentTurnedIn">
+                        Chờ đánh giá
+                    </MudNavLink>
+                    <MudNavLink Href="/myEval" Icon="@Icons.Material.Filled.PersonOutline">
+                        Phiếu của tôi
+                    </MudNavLink>
+                    @if (authUser.User.IsInRole(RoleConstants.Employee)
+                         || authUser.User.IsInRole(RoleConstants.MiddleManager)
+                         || authUser.User.IsInRole(RoleConstants.SeniorManager))
+                    {
+                        <MudNavLink Href="/kpievaluation" Icon="@Icons.Material.Filled.NoteAdd">
+                            @EvaluationFormLabels.CreateName
+                        </MudNavLink>
+                    }
+                </MudNavGroup>
+
+                @if (authUser.User.IsInRole(RoleConstants.HR) || authUser.User.IsInRole(RoleConstants.Admin))
+                {
+                    <MudNavGroup Title="Nhân sự (HR)" Icon="@Icons.Material.Filled.PeopleAlt" Expanded="false">
+                        <MudNavLink Href="/hr/dashboard" Icon="@Icons.Material.Filled.Analytics">
+                            Báo cáo KPI
+                        </MudNavLink>
+                        <MudNavLink Href="/hr/employees" Icon="@Icons.Material.Filled.Groups">
+                            Danh sách nhân viên
+                        </MudNavLink>
+                    </MudNavGroup>
+                }
+
+                @if ((authUser.User.IsInRole(RoleConstants.MiddleManager) || authUser.User.IsInRole(RoleConstants.SeniorManager))
+                     && !authUser.User.IsInRole(RoleConstants.Admin))
+                {
+                    <MudNavLink Href="/admin/manager-assignments" Icon="@Icons.Material.Filled.SupervisorAccount">
+                        Phân công NV (QLTT / QLCC)
+                    </MudNavLink>
+                    <MudNavLink Href="/admin/qlct-assignments" Icon="@Icons.Material.Filled.ManageAccounts">
+                        Phân công QL cấp trung
+                    </MudNavLink>
+                    <MudNavLink Href="/admin/qlcc-assignments" Icon="@Icons.Material.Filled.AssignmentInd">
+                        Phân công QL cấp cao
+                    </MudNavLink>
+                }
+
+                @if (authUser.User.IsInRole(RoleConstants.Admin))
+                {
+                    <MudNavGroup Title="Quản trị hệ thống" Icon="@Icons.Material.Filled.AdminPanelSettings" Expanded="false">
+                        <MudNavLink Href="/admin/users" Icon="@Icons.Material.Filled.ManageAccounts">
+                            Người dùng
+                        </MudNavLink>
+                        <MudNavLink Href="/admin/departments" Icon="@Icons.Material.Filled.Business">
+                            Phòng ban
+                        </MudNavLink>
+                        <MudNavLink Href="/admin/templates" Icon="@Icons.Material.Filled.Description">
+                            Biểu mẫu đánh giá
+                        </MudNavLink>
+                        <MudNavLink Href="/admin/manager-assignments" Icon="@Icons.Material.Filled.SupervisorAccount">
+                            Phân công NV (QLTT / QLCC)
+                        </MudNavLink>
+                        <MudNavLink Href="/admin/qlct-assignments" Icon="@Icons.Material.Filled.ManageAccounts">
+                            Phân công QL cấp trung
+                        </MudNavLink>
+                        <MudNavLink Href="/admin/qlcc-assignments" Icon="@Icons.Material.Filled.AssignmentInd">
+                            Phân công QL cấp cao
+                        </MudNavLink>
+                        <MudNavLink Href="/admin/evaluations" Icon="@Icons.Material.Filled.FactCheck">
+                            Tất cả phiếu đánh giá
+                        </MudNavLink>
+                    </MudNavGroup>
+                }
+            </Authorized>
+        </AuthorizeView>
+    </MudNavMenu>
+
+    <MudStack Class="kpi-nav-footer pa-2">
+        <AuthorizeView>
+            <NotAuthorized>
+                <MudNavLink Href="/login" Icon="@Icons.Material.Filled.Login">
+                    Đăng nhập
+                </MudNavLink>
+            </NotAuthorized>
+            <Authorized>
+                <MudDivider Class="my-2" />
+                <MudNavLink Href="/logout" Icon="@Icons.Material.Filled.Logout" Class="nav-logout">
+                    Đăng xuất
+                </MudNavLink>
+            </Authorized>
+        </AuthorizeView>
+    </MudStack>
+</MudStack>

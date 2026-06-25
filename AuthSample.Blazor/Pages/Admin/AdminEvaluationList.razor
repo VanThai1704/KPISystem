@@ -1,0 +1,278 @@
+@page "/admin/evaluations"
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@inject IEvaluationApiService EvaluationService
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Quản lý phiếu đánh giá KPI</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Quản trị hệ thống", Href = "/admin/users" },
+        new() { Text = "Tất cả phiếu đánh giá", Disabled = true }
+    })" />
+    <KpiPageHeader Title="Quản lý các bản đánh giá"
+                   Icon="@Icons.Material.Filled.FactCheck"
+                   Subtitle="Tất cả phiếu trong hệ thống. Lọc theo kỳ, tên, phòng ban; xem bước hiện tại và lịch sử quy trình." />
+
+    @if (_filtersLoading)
+    {
+        <KpiLoadingPanel />
+    }
+    else
+    {
+        <KpiFilterPanel>
+            <MudGrid>
+                <MudItem xs="12" md="4">
+                    <MudTextField @bind-Value="searchString" Label="Tìm kiếm" Placeholder="Tên hoặc mã nhân viên"
+                                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int?" Label="Kỳ đánh giá" @bind-Value="periodFilter" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="@((int?)null)">Tất cả</MudSelectItem>
+                        @foreach (var period in periods)
+                        {
+                            <MudSelectItem T="int?" Value="@period.Id">@period.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="string" Label="Trạng thái" @bind-Value="statusFilter" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem Value="@("")">Tất cả</MudSelectItem>
+                        <MudSelectItem Value="@("draft")">Nháp</MudSelectItem>
+                        <MudSelectItem Value="@("in_progress")">Đang thực hiện</MudSelectItem>
+                        <MudSelectItem Value="@("completed")">Hoàn thành</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="5">
+                    <MudSelect T="int?" Label="Mẫu đánh giá" @bind-Value="templateFilter" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="@((int?)null)">Tất cả</MudSelectItem>
+                        @foreach (var tmpl in templates)
+                        {
+                            <MudSelectItem T="int?" Value="@tmpl.Id">@tmpl.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="5">
+                    <MudSelect T="int?" Label="Phòng ban" @bind-Value="departmentFilter" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem T="int?" Value="@((int?)null)">Tất cả</MudSelectItem>
+                        @foreach (var dept in departments)
+                        {
+                            <MudSelectItem T="int?" Value="@dept.Id">@dept.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="2" Class="d-flex align-end">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyFilters" StartIcon="@Icons.Material.Filled.FilterAlt" FullWidth="true">Lọc</MudButton>
+                </MudItem>
+            </MudGrid>
+        </KpiFilterPanel>
+
+        <KpiContentCard Title="@TableTitle">
+            <MudTable @ref="_table"
+                      T="EvaluationListDto"
+                      ServerData="LoadServerData"
+                      Hover="true"
+                      Striped="true"
+                      Breakpoint="Breakpoint.Sm"
+                      Dense="true"
+                      Elevation="0"
+                      Loading="_tableLoading"
+                      LoadingProgressColor="Color.Primary">
+                <HeaderContent>
+                    <MudTh>Mã</MudTh>
+                    <MudTh>Họ tên</MudTh>
+                    <MudTh>Mẫu đánh giá</MudTh>
+                    <MudTh>Phòng ban</MudTh>
+                    <MudTh>Kỳ đánh giá</MudTh>
+                    <MudTh>Bước hiện tại</MudTh>
+                    <MudTh>Trạng thái</MudTh>
+                    <MudTh>Điểm</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate Context="row">
+                    <MudTd DataLabel="Mã">@row.EvaluateeCode</MudTd>
+                    <MudTd DataLabel="Họ tên"><strong>@row.EvaluateeName</strong></MudTd>
+                    <MudTd DataLabel="Mẫu đánh giá">@row.TemplateName</MudTd>
+                    <MudTd DataLabel="Phòng ban">@(row.EvaluateeDepartment ?? "—")</MudTd>
+                    <MudTd DataLabel="Kỳ">@row.PeriodName</MudTd>
+                    <MudTd DataLabel="Bước">@(string.IsNullOrWhiteSpace(row.PendingStepName) ? StepHint(row) : row.PendingStepName)</MudTd>
+                    <MudTd DataLabel="Trạng thái">
+                        <KpiStatusChip Item="row" />
+                    </MudTd>
+                    <MudTd DataLabel="Điểm">@(row.TotalScore?.ToString("0.00") ?? "—")</MudTd>
+                    <MudTd DataLabel="">
+                        <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                            <MudIconButton Icon="@Icons.Material.Filled.PersonPin" Color="Color.Info" Size="Size.Small"
+                                           title="Đang xử lý — ai đánh giá"
+                                           OnClick="@(() => OpenWorkflowDialog(row.Id, 0))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.History" Color="Color.Secondary" Size="Size.Small"
+                                           title="Lịch sử đánh giá"
+                                           OnClick="@(() => OpenWorkflowDialog(row.Id, 1))" />
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => GoToDetails(row.Id)">Xem</MudButton>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" OnClick="() => PrepareDelete(row.Id)">Xóa</MudButton>
+                        </MudStack>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="my-4">
+                        Không có phiếu đánh giá phù hợp bộ lọc hiện tại.
+                    </MudAlert>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new int[] { 10, 20, 50, 100 }" />
+                </PagerContent>
+            </MudTable>
+        </KpiContentCard>
+    }
+</KpiPageShell>
+
+<KpiEvaluationWorkflowDialog @bind-Visible="_workflowDialogOpen"
+                             EvaluationId="_workflowEvaluationId"
+                             InitialTabIndex="_workflowTabIndex"
+                             OnOpenEvaluation="GoToDetails" />
+
+<KpiConfirmDialog @bind-Visible="_deleteConfirmOpen"
+                  Title="Xác nhận xóa phiếu"
+                  Message="Bạn có chắc chắn muốn xóa phiếu đánh giá này?"
+                  Detail="Hành động này không thể hoàn tác."
+                  ConfirmText="Xóa phiếu"
+                  ConfirmColor="Color.Error"
+                  Icon="@Icons.Material.Filled.DeleteForever"
+                  IconColor="Color.Error"
+                  OnConfirm="ExecuteDelete" />
+
+@code {
+    private MudTable<EvaluationListDto>? _table;
+    private List<DepartmentDto> departments = new();
+    private List<EvaluationPeriodDto> periods = new();
+    private List<FormTemplateDto> templates = new();
+    private bool _filtersLoading = true;
+    private bool _tableLoading;
+
+    private string searchString = "";
+    private string statusFilter = "";
+    private int? departmentFilter;
+    private int? periodFilter;
+    private int? templateFilter;
+    private int _totalCount;
+
+    private bool _deleteConfirmOpen;
+    private int _idToDelete;
+    private bool _workflowDialogOpen;
+    private int _workflowEvaluationId;
+    private int _workflowTabIndex;
+
+    private string TableTitle =>
+        _totalCount > 0
+            ? $"Danh sách phiếu đánh giá ({_totalCount:N0})"
+            : "Danh sách phiếu đánh giá";
+
+    protected override async Task OnInitializedAsync() => await LoadFiltersAsync();
+
+    private async Task LoadFiltersAsync()
+    {
+        _filtersLoading = true;
+        var warnings = new List<string>();
+        List<DepartmentDto>? deptResult = null;
+        List<EvaluationPeriodDto>? periodResult = null;
+        List<FormTemplateDto>? templateResult = null;
+
+        await KpiPageLoadHelper.RunParallelLoadsAsync(
+            async () => deptResult = await KpiPageLoadHelper.TryLoadAsync(
+                "phòng ban", () => EvaluationService.GetDepartmentsAsync(), warnings),
+            async () => periodResult = await KpiPageLoadHelper.TryLoadAsync(
+                "kỳ đánh giá", () => EvaluationService.GetPeriodsAsync(includeExpired: true), warnings),
+            async () => templateResult = await KpiPageLoadHelper.TryLoadAsync(
+                "mẫu phiếu", () => EvaluationService.GetTemplatesAsync(), warnings));
+
+        departments = deptResult ?? new();
+        periods = periodResult ?? new();
+        templates = templateResult ?? new();
+        KpiPageLoadHelper.ShowWarnings(Snackbar, warnings);
+        _filtersLoading = false;
+    }
+
+    private async Task<TableData<EvaluationListDto>> LoadServerData(TableState state, CancellationToken cancellationToken)
+    {
+        _tableLoading = true;
+        try
+        {
+            var page = state.Page + 1;
+            var pageSize = state.PageSize > 0 ? state.PageSize : 20;
+
+            var result = await EvaluationService.GetEvaluationsPageAsync(
+                page,
+                pageSize,
+                string.IsNullOrEmpty(statusFilter) ? null : statusFilter,
+                string.IsNullOrWhiteSpace(searchString) ? null : searchString.Trim(),
+                departmentFilter,
+                periodFilter,
+                templateFilter);
+
+            _totalCount = result.TotalCount;
+
+            return new TableData<EvaluationListDto>
+            {
+                TotalItems = result.TotalCount,
+                Items = result.Items
+            };
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Lỗi tải danh sách: {ex.Message}", Severity.Error);
+            _totalCount = 0;
+            return new TableData<EvaluationListDto> { TotalItems = 0, Items = Array.Empty<EvaluationListDto>() };
+        }
+        finally
+        {
+            _tableLoading = false;
+        }
+    }
+
+    private async Task ApplyFilters()
+    {
+        if (_table != null)
+            await _table.ReloadServerData();
+    }
+
+    private static string StepHint(EvaluationListDto dto)
+    {
+        if (dto.Status == EvaluationStatusConstants.Completed) return "—";
+        return EvaluationDisplayHelper.StepLabel(dto.NextAssigneeRole);
+    }
+
+    private void GoToDetails(int id) => NavigationManager.NavigateTo($"/kpievaluation/{id}");
+
+    private void OpenWorkflowDialog(int evaluationId, int tabIndex)
+    {
+        _workflowEvaluationId = evaluationId;
+        _workflowTabIndex = tabIndex;
+        _workflowDialogOpen = true;
+    }
+
+    private void PrepareDelete(int id)
+    {
+        _idToDelete = id;
+        _deleteConfirmOpen = true;
+    }
+
+    private async Task ExecuteDelete()
+    {
+        var success = await EvaluationService.DeleteEvaluationAsync(_idToDelete);
+        if (success)
+        {
+            Snackbar.Add("Đã xóa phiếu đánh giá thành công", Severity.Success);
+            if (_table != null)
+                await _table.ReloadServerData();
+        }
+        else
+        {
+            Snackbar.Add("Lỗi khi xóa phiếu đánh giá", Severity.Error);
+        }
+    }
+}

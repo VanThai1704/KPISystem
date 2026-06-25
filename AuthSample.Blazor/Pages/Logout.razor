@@ -1,0 +1,15 @@
+@page "/logout"
+@inject JwtAuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager NavigationManager
+
+<PageTitle>Logout</PageTitle>
+
+<p>Signing out...</p>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthenticationStateProvider.MarkUserAsLoggedOutAsync();
+        NavigationManager.NavigateTo("/login", true);
+    }
+}

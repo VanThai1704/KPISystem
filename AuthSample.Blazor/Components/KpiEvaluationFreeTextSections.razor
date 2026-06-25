@@ -1,0 +1,40 @@
+@using AuthSample.Blazor.Models
+
+@foreach (var freeTextSection in Sections)
+{
+    <KpiContentCard Title="@freeTextSection.SectionName" Class="kpi-form-section">
+        @foreach (var parentField in GetRootFields(freeTextSection))
+        {
+            <KpiEvaluationFormField @key="parentField.FormFieldId" Section="freeTextSection" Field="parentField" IsChild="false"
+                                    CanEdit="@CanEditField(parentField.AssignedRole)"
+                                    OnCheckboxChanged="@(v => HandleCheckbox(freeTextSection, parentField, v))" />
+            @foreach (var childField in GetChildFields(freeTextSection, parentField.FormFieldId))
+            {
+                <KpiEvaluationFormField @key="childField.FormFieldId" Section="freeTextSection" Field="childField" IsChild="true"
+                                        CanEdit="@CanEditField(childField.AssignedRole)"
+                                        OnCheckboxChanged="@(v => HandleCheckbox(freeTextSection, childField, v))" />
+                @foreach (var grandchild in GetChildFields(freeTextSection, childField.FormFieldId))
+                {
+                    <KpiEvaluationFormField @key="grandchild.FormFieldId" Section="freeTextSection" Field="grandchild" IsChild="true" IndentLevel="2"
+                                            CanEdit="@CanEditField(grandchild.AssignedRole)"
+                                            OnCheckboxChanged="@(v => HandleCheckbox(freeTextSection, grandchild, v))" />
+                }
+            }
+        }
+    </KpiContentCard>
+}
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<EvaluationSectionDto> Sections { get; set; } = Enumerable.Empty<EvaluationSectionDto>();
+    [Parameter, EditorRequired] public Func<string, bool> CanEditField { get; set; } = _ => false;
+    [Parameter] public EventCallback<FormFieldCheckboxChangeArgs> OnCheckboxChanged { get; set; }
+
+    private static IEnumerable<FormFieldValueDto> GetRootFields(EvaluationSectionDto section) =>
+        section.FormFields.Where(f => f.ParentFieldId == null).OrderBy(f => f.DisplayOrder);
+
+    private static IEnumerable<FormFieldValueDto> GetChildFields(EvaluationSectionDto section, int parentFieldId) =>
+        section.FormFields.Where(f => f.ParentFieldId == parentFieldId).OrderBy(f => f.DisplayOrder);
+
+    private Task HandleCheckbox(EvaluationSectionDto section, FormFieldValueDto field, bool value) =>
+        OnCheckboxChanged.InvokeAsync(new FormFieldCheckboxChangeArgs(section, field, value));
+}

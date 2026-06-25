@@ -1,0 +1,32 @@
+@using AuthSample.Blazor.Models
+
+<MudChip T="string" Size="Size.Small" Color="@_color" Variant="Variant.Filled">@_label</MudChip>
+
+@code {
+    [Parameter] public string? Status { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public EvaluationListDto? Item { get; set; }
+    [Parameter] public EvaluationDto? Evaluation { get; set; }
+
+    private string _label = "";
+    private Color _color = Color.Default;
+
+    protected override void OnParametersSet()
+    {
+        if (Item != null)
+        {
+            _label = EvaluationDisplayHelper.GetStatusVietnamese(Item);
+            _color = EvaluationDisplayHelper.GetStatusColor(Item.Status);
+        }
+        else if (Evaluation != null)
+        {
+            _label = EvaluationDisplayHelper.GetStatusVietnamese(Evaluation);
+            _color = EvaluationDisplayHelper.GetStatusColor(Evaluation.Status ?? "");
+        }
+        else
+        {
+            _label = Label ?? Status ?? "";
+            _color = EvaluationDisplayHelper.GetStatusColor(Status ?? "");
+        }
+    }
+}

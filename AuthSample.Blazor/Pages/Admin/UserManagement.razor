@@ -1,0 +1,435 @@
+@page "/admin/users"
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@attribute [Authorize(Roles = RoleConstants.Admin)]
+@inject IUserApiService UserApiService
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Quản lý người dùng</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Quản trị hệ thống", Href = "/admin/users" },
+        new() { Text = "Người dùng", Disabled = true }
+    })" />
+    <KpiPageHeader Title="Quản lý người dùng"
+                   Icon="@Icons.Material.Filled.ManageAccounts"
+                   Subtitle="Tài khoản, vai trò và thông tin nhân viên trong hệ thống." />
+
+    @if (_loading)
+    {
+        <KpiLoadingPanel />
+    }
+    else
+    {
+        @if (_showForm)
+        {
+            <KpiContentCard Title="@(_editingUserId is null ? "Thêm tài khoản mới" : "Sửa tài khoản")">
+                <MudGrid>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_formUsername" Label="Tên đăng nhập" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" RequiredError="Tên đăng nhập là bắt buộc" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_formPassword" Label="Mật khẩu" HelperText="@(_editingUserId is not null ? "Bỏ trống nếu không đổi" : "")" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Required="@(_editingUserId is null)" RequiredError="Mật khẩu là bắt buộc" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_formFullName" Label="Họ tên" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" RequiredError="Họ tên là bắt buộc" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_formEmployeeCode" Label="Mã nhân viên" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" RequiredError="Mã nhân viên là bắt buộc" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_formEmail" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" RequiredError="Email là bắt buộc" InputType="InputType.Email" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudTextField @bind-Value="_formTitle" Label="Chức vụ" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" RequiredError="Chức vụ là bắt buộc" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudSelect T="int?" Label="Phòng ban" @bind-Value="_formDepartmentId" Variant="Variant.Outlined" Margin="Margin.Dense" Required="true" RequiredError="Phòng ban là bắt buộc">
+                            <MudSelectItem T="int?" Value="@(null)">-- Chọn phòng ban --</MudSelectItem>
+                            @if (_departments != null)
+                            {
+                                @foreach (var dept in _departments)
+                                {
+                                    <MudSelectItem T="int?" Value="@dept.Id">@dept.Name</MudSelectItem>
+                                }
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="int" Label="Roles" MultiSelection="true" @bind-SelectedValues="_selectedRoleIds" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @if (_roles is not null)
+                            {
+                                @foreach (var role in _roles)
+                                {
+                                    // HR can only select Employee role
+                                    if (_isHR && !_isAdmin && role.Name != RoleConstants.Employee)
+                                        continue;
+
+                                    <MudSelectItem T="int" Value="@role.Id">@role.Name — @role.Description</MudSelectItem>
+                                }
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2" Class="d-flex align-center">
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="SaveUserAsync" Class="me-2">Lưu</MudButton>
+                        <MudButton Variant="Variant.Text" OnClick="CancelForm">Hủy</MudButton>
+                    </MudItem>
+                </MudGrid>
+            </KpiContentCard>
+        }
+
+        <KpiContentCard Title="Danh sách tài khoản">
+            <MudTable T="UserDto" Items="@FilteredUsers" Hover="true" Striped="true" Breakpoint="Breakpoint.Sm" Dense="true" Elevation="0">
+        <ToolBarContent>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="ShowAddForm">
+                Thêm tài khoản
+            </MudButton>
+            <MudSpacer />
+            <MudTextField @bind-Value="_filterSearch" Placeholder="Tìm theo tên đăng nhập / họ tên / mã NV" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" Immediate="true"></MudTextField>
+            <MudSelect T="int" @bind-Value="_filterRoleId" Placeholder="Tất cả Role" Class="ms-4 mt-0" Style="max-width: 200px;">
+                <MudSelectItem T="int" Value="0">Tất cả Role</MudSelectItem>
+                @if (_roles is not null)
+                {
+                    @foreach (var role in _roles)
+                    {
+                        <MudSelectItem T="int" Value="@role.Id">@role.Name</MudSelectItem>
+                    }
+                }
+            </MudSelect>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>Mã NV</MudTh>
+            <MudTh>Họ tên</MudTh>
+            <MudTh>Tên đăng nhập</MudTh>
+            <MudTh>Email</MudTh>
+            <MudTh>Chức vụ</MudTh>
+            <MudTh>Phòng ban</MudTh>
+            <MudTh>Roles</MudTh>
+            <MudTh>Ngày tạo</MudTh>
+            <MudTh>Thao tác</MudTh>
+        </HeaderContent>
+        <RowTemplate Context="user">
+            <MudTd DataLabel="Mã NV">@user.EmployeeCode</MudTd>
+            <MudTd DataLabel="Họ tên"><strong>@user.FullName</strong></MudTd>
+            <MudTd DataLabel="Tên đăng nhập">@user.Username</MudTd>
+            <MudTd DataLabel="Email">@user.Email</MudTd>
+            <MudTd DataLabel="Chức vụ">@user.Title</MudTd>
+            <MudTd DataLabel="Phòng ban">@user.DepartmentName</MudTd>
+            <MudTd DataLabel="Roles">
+                @foreach (var role in user.Roles)
+                {
+                    <MudChip T="string" Color="Color.Info" Size="Size.Small" Class="me-1">@role</MudChip>
+                }
+            </MudTd>
+            <MudTd DataLabel="Ngày tạo">@user.CreatedAtUtc.ToString("dd/MM/yyyy")</MudTd>
+            <MudTd DataLabel="Thao tác">
+                @if (!(_isHR && !_isAdmin && !user.Roles.Contains(RoleConstants.Employee)))
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => ShowEditForm(user))" />
+                    @if (user.Id != _currentUserId)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => PrepareDeleteUser(user))" />
+                    }
+                }
+                else
+                {
+                    <MudText Typo="Typo.caption">Chỉ Admin</MudText>
+                }
+            </MudTd>
+        </RowTemplate>
+                <PagerContent><MudTablePager /></PagerContent>
+            </MudTable>
+        </KpiContentCard>
+    }
+</KpiPageShell>
+
+<KpiConfirmDialog @bind-Visible="_deleteConfirmOpen"
+                  Title="Xác nhận xóa tài khoản"
+                  Message="@_deleteConfirmMessage"
+                  Detail="Hành động này không thể hoàn tác."
+                  ConfirmText="Xóa tài khoản"
+                  ConfirmColor="Color.Error"
+                  Icon="@Icons.Material.Filled.DeleteForever"
+                  IconColor="Color.Error"
+                  OnConfirm="ExecuteDeleteUser" />
+
+@code {
+    private List<RoleDto>? _roles;
+    private List<DepartmentDto>? _departments;
+    private List<UserDto>? _users;
+    private bool _loading = true;
+    private bool _isAdmin;
+    private bool _isHR;
+    private int _currentUserId;
+
+    private bool _deleteConfirmOpen;
+    private UserDto? _userToDelete;
+    private string _deleteConfirmMessage = "";
+
+    // Filter state
+    private string _filterSearch = "";
+    private int _filterRoleId = 0;
+
+    private IEnumerable<UserDto> FilteredUsers
+    {
+        get
+        {
+            if (_users == null) return Enumerable.Empty<UserDto>();
+            var query = _users.AsEnumerable();
+
+            // HR only sees Employee role users
+            if (_isHR && !_isAdmin)
+                query = query.Where(u => u.Roles.Contains(RoleConstants.Employee));
+
+            if (!string.IsNullOrEmpty(_filterSearch))
+            {
+                query = query.Where(u =>
+                    u.Username.Contains(_filterSearch, StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrEmpty(u.FullName) && u.FullName.Contains(_filterSearch, StringComparison.OrdinalIgnoreCase))
+                    || (!string.IsNullOrEmpty(u.EmployeeCode) && u.EmployeeCode.Contains(_filterSearch, StringComparison.OrdinalIgnoreCase)));
+            }
+            if (_filterRoleId != 0 && _roles != null)
+            {
+                var roleName = _roles.FirstOrDefault(r => r.Id == _filterRoleId)?.Name;
+                if (!string.IsNullOrEmpty(roleName))
+                    query = query.Where(u => u.Roles.Contains(roleName));
+            }
+            return query;
+        }
+    }
+
+    // Form state
+    private bool _showForm;
+    private int? _editingUserId;
+    private string _formUsername = "";
+    private string _formPassword = "";
+    private string _formFullName = "";
+    private string _formEmployeeCode = "";
+    private string _formEmail = "";
+    private string _formTitle = "";
+    private int? _formDepartmentId;
+    private IReadOnlyCollection<int> _selectedRoleIds = new[] { 5 };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        _isAdmin = user.IsInRole(RoleConstants.Admin);
+        _isHR = user.IsInRole(RoleConstants.HR);
+
+        var userIdStr = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value 
+                     ?? user.FindFirst("sub")?.Value;
+        int.TryParse(userIdStr, out _currentUserId);
+
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        var warnings = new List<string>();
+        List<RoleDto>? rolesResult = null;
+        List<DepartmentDto>? deptResult = null;
+        List<UserDto>? usersResult = null;
+
+        await KpiPageLoadHelper.RunParallelLoadsAsync(
+            async () => rolesResult = await KpiPageLoadHelper.TryLoadAsync(
+                "vai trò", () => UserApiService.GetRolesAsync(), warnings),
+            async () => deptResult = await KpiPageLoadHelper.TryLoadAsync(
+                "phòng ban", () => UserApiService.GetDepartmentsAsync(), warnings),
+            async () => usersResult = await KpiPageLoadHelper.TryLoadAsync(
+                "người dùng", () => UserApiService.GetUsersAsync(), warnings));
+
+        _roles = rolesResult ?? new();
+        _departments = deptResult ?? new();
+        _users = usersResult ?? new();
+        KpiPageLoadHelper.ShowWarnings(Snackbar, warnings);
+        _loading = false;
+    }
+
+    private void ShowAddForm()
+    {
+        _editingUserId = null;
+        _formUsername = "";
+        _formPassword = "";
+        _formFullName = "";
+        _formEmployeeCode = "";
+        _formEmail = "";
+        _formTitle = "";
+        _formDepartmentId = null;
+
+        // HR can only create Employee role users
+        if (_isHR && !_isAdmin)
+            _selectedRoleIds = new[] { GetRoleIdByName(RoleConstants.Employee) };
+        else
+            _selectedRoleIds = new[] { 5 }; // Default to Employee role ID
+
+        _showForm = true;
+    }
+
+    private int GetRoleIdByName(string roleName)
+    {
+        return _roles?.FirstOrDefault(r => r.Name == roleName)?.Id ?? 0;
+    }
+
+    private void ShowEditForm(UserDto user)
+    {
+        if (_isHR && !_isAdmin && !user.Roles.Contains(RoleConstants.Employee))
+        {
+            Snackbar.Add("HR chỉ có thể quản lý nhân viên (Employee)", Severity.Warning);
+            return;
+        }
+
+        _editingUserId = user.Id;
+        _formUsername = user.Username;
+        _formPassword = "";
+        _formFullName = user.FullName;
+        _formEmployeeCode = user.EmployeeCode ?? "";
+        _formEmail = user.Email ?? "";
+        _formTitle = user.Title ?? "";
+        _formDepartmentId = user.DepartmentId;
+
+        if (_roles != null)
+        {
+            if (_isHR && !_isAdmin)
+                _selectedRoleIds = new[] { GetRoleIdByName(RoleConstants.Employee) };
+            else
+                _selectedRoleIds = _roles.Where(r => user.Roles.Contains(r.Name)).Select(r => r.Id).ToList();
+        }
+
+        _showForm = true;
+    }
+
+    private void CancelForm()
+    {
+        _showForm = false;
+        _editingUserId = null;
+    }
+
+    private async Task SaveUserAsync()
+    {
+        // Validate required fields
+        var errors = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(_formUsername))
+            errors.Add("Tên đăng nhập");
+        if (_editingUserId is null && string.IsNullOrWhiteSpace(_formPassword))
+            errors.Add("Mật khẩu");
+        if (_editingUserId is null && !string.IsNullOrWhiteSpace(_formPassword) && _formPassword.Length < 6)
+        {
+            Snackbar.Add("Mật khẩu phải có ít nhất 6 ký tự", Severity.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_formFullName))
+            errors.Add("Họ tên");
+        if (string.IsNullOrWhiteSpace(_formEmployeeCode))
+            errors.Add("Mã nhân viên");
+        if (string.IsNullOrWhiteSpace(_formEmail))
+            errors.Add("Email");
+        if (!string.IsNullOrWhiteSpace(_formEmail) && !_formEmail.Contains('@'))
+        {
+            Snackbar.Add("Email không đúng định dạng", Severity.Warning);
+            return;
+        }
+        if (_formDepartmentId is null)
+            errors.Add("Phòng ban");
+        if (string.IsNullOrWhiteSpace(_formTitle))
+            errors.Add("Chức vụ");
+
+        if (errors.Any())
+        {
+            Snackbar.Add($"Vui lòng điền đầy đủ: {string.Join(", ", errors)}", Severity.Warning);
+            return;
+        }
+
+        if (_editingUserId is null)
+        {
+            var request = new CreateUserRequest
+            {
+                Username = _formUsername,
+                Password = _formPassword,
+                FullName = _formFullName,
+                EmployeeCode = string.IsNullOrWhiteSpace(_formEmployeeCode) ? null : _formEmployeeCode,
+                Email = string.IsNullOrWhiteSpace(_formEmail) ? null : _formEmail,
+                Title = string.IsNullOrWhiteSpace(_formTitle) ? null : _formTitle,
+                DepartmentId = _formDepartmentId,
+                RoleIds = _selectedRoleIds.ToList()
+            };
+
+            var result = await UserApiService.CreateUserAsync(request);
+            if (result.IsSuccess)
+            {
+                Snackbar.Add($"Đã thêm tài khoản {UserDisplayHelper.FormatPersonName(_formFullName, _formEmployeeCode)}", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Thêm thất bại", Severity.Error);
+                return;
+            }
+        }
+        else
+        {
+            var request = new UpdateUserRequest
+            {
+                Username = _formUsername,
+                Password = string.IsNullOrWhiteSpace(_formPassword) ? null : _formPassword,
+                FullName = string.IsNullOrWhiteSpace(_formFullName) ? null : _formFullName,
+                EmployeeCode = string.IsNullOrWhiteSpace(_formEmployeeCode) ? null : _formEmployeeCode,
+                Email = string.IsNullOrWhiteSpace(_formEmail) ? null : _formEmail,
+                Title = string.IsNullOrWhiteSpace(_formTitle) ? null : _formTitle,
+                DepartmentId = _formDepartmentId,
+                RoleIds = _selectedRoleIds.ToList()
+            };
+
+            var result = await UserApiService.UpdateUserAsync(_editingUserId.Value, request);
+            if (result.IsSuccess)
+            {
+                Snackbar.Add($"Đã cập nhật tài khoản {UserDisplayHelper.FormatPersonName(_formFullName, _formEmployeeCode)}", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Cập nhật thất bại", Severity.Error);
+                return;
+            }
+        }
+
+        _showForm = false;
+        await LoadDataAsync();
+    }
+
+    private void PrepareDeleteUser(UserDto user)
+    {
+        if (_isHR && !_isAdmin && !user.Roles.Contains(RoleConstants.Employee))
+        {
+            Snackbar.Add("HR chỉ có thể xóa tài khoản nhân viên (Employee)", Severity.Warning);
+            return;
+        }
+
+        _userToDelete = user;
+        _deleteConfirmMessage = $"Bạn có chắc muốn xóa tài khoản {UserDisplayHelper.FormatUserLabel(user)}?";
+        _deleteConfirmOpen = true;
+    }
+
+    private async Task ExecuteDeleteUser()
+    {
+        if (_userToDelete is null)
+            return;
+
+        var result = await UserApiService.DeleteUserAsync(_userToDelete.Id);
+        if (result.IsSuccess)
+        {
+            Snackbar.Add($"Đã xóa tài khoản {UserDisplayHelper.FormatUserLabel(_userToDelete)}", Severity.Success);
+            _userToDelete = null;
+            await LoadDataAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Xóa thất bại", Severity.Error);
+        }
+    }
+}

@@ -1,0 +1,7 @@
+<MudStack AlignItems="AlignItems.Center" Justify="Justify.Center" Style="min-height: 100vh; padding: 1.5rem;">
+    @ChildContent
+</MudStack>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

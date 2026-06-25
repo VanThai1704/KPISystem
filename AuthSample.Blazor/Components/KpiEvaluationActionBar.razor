@@ -1,0 +1,60 @@
+<MudStack Row="true" Spacing="2" Class="mt-4 flex-wrap">
+    @if (!IsStepCompleted)
+    {
+        @if (ShowSaveDraft)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="OnSaveDraft"
+                       StartIcon="@Icons.Material.Filled.Save">
+                @SaveDraftLabel
+            </MudButton>
+        }
+        @if (ShowSubmit)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnSubmit"
+                       StartIcon="@Icons.Material.Filled.Send">
+                @SubmitLabel
+            </MudButton>
+        }
+        @if (ShowApprove)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="OnSubmit"
+                       StartIcon="@Icons.Material.Filled.Verified">
+                Phê duyệt & hoàn tất
+            </MudButton>
+        }
+        @if (ShowReject)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnReject"
+                       StartIcon="@Icons.Material.Filled.Undo">
+                Trả về
+            </MudButton>
+        }
+    }
+</MudStack>
+
+@if (TotalScore.HasValue)
+{
+    <MudPaper Class="pa-4 mt-4" Elevation="1">
+        <MudStack AlignItems="AlignItems.Center" Spacing="1">
+            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Tổng hợp kết quả đánh giá</MudText>
+            <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight: 700;">
+                @TotalScore.Value.ToString("0.00")
+            </MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Điểm cuối cùng</MudText>
+        </MudStack>
+    </MudPaper>
+}
+
+@code {
+    [Parameter] public bool IsStepCompleted { get; set; }
+    [Parameter] public bool ShowSaveDraft { get; set; }
+    [Parameter] public bool ShowSubmit { get; set; }
+    [Parameter] public bool ShowApprove { get; set; }
+    [Parameter] public bool ShowReject { get; set; }
+    [Parameter] public string SaveDraftLabel { get; set; } = "Lưu nháp";
+    [Parameter] public string SubmitLabel { get; set; } = "Nộp phiếu";
+    [Parameter] public decimal? TotalScore { get; set; }
+    [Parameter] public EventCallback OnSaveDraft { get; set; }
+    [Parameter] public EventCallback OnSubmit { get; set; }
+    [Parameter] public EventCallback OnReject { get; set; }
+}

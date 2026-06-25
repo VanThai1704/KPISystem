@@ -1,0 +1,44 @@
+@page "/admin/qlcc-assignments"
+@using AuthSample.Blazor.Auth
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = $"{RoleConstants.Admin},{RoleConstants.MiddleManager},{RoleConstants.SeniorManager}")]
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Phân công QLTT / QLCC — QL cấp cao</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Phân công QL cấp cao", Disabled = true }
+    })" />
+    <KpiPageHeader Title="Phân công QLTT / QLCC — QL cấp cao"
+                   Icon="@Icons.Material.Filled.ManageAccounts"
+                   Subtitle="@_subtitle" />
+
+    <MudPaper Class="pa-4 mb-3" Elevation="0" Outlined="true" Style="border-left: 4px solid var(--mud-palette-primary);">
+        <MudText Typo="Typo.subtitle1" Class="mb-1"><strong>Phân công QL cấp cao</strong></MudText>
+        <MudText Typo="Typo.body2">
+            Đây là đối tượng <strong>được đánh giá</strong> (phiếu QL cấp cao BM HĐQT-BĐH), không phải nhân viên thường hay QL cấp trung.
+            QLTT (nếu có) là <strong>người chấm cột 2</strong>; QLCC trong bảng là <strong>người được chấm và duyệt cuối</strong>.
+            QLTT không bắt buộc đối với Quản lý cấp cao.
+        </MudText>
+    </MudPaper>
+
+    <QlccAssignmentPanel ListCardTitle="Danh sách QL cấp cao"
+                         CountLabel="QL cấp cao"
+                         SearchPlaceholder="Mã / họ tên / phòng ban"
+                         EmptyMessage="Không có QL cấp cao phù hợp bộ lọc hiện tại." />
+</KpiPageShell>
+
+@code {
+    private string _subtitle = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var isAdmin = KpiUserRoles.From(authState.User).IsAdmin;
+        _subtitle = isAdmin
+            ? "Đối tượng phiếu đánh giá QL cấp cao. Chỉ Admin được chỉnh sửa."
+            : "Chỉ xem QL cấp cao bạn là QLTT hoặc QLCC.";
+    }
+}

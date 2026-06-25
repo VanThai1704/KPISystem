@@ -1,0 +1,9 @@
+<MudStack Spacing="0">
+    <MudText Typo="Typo.caption" Color="Color.Secondary">@Label</MudText>
+    @ChildContent
+</MudStack>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

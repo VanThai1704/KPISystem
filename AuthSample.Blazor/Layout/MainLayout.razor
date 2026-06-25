@@ -1,0 +1,90 @@
+@inherits LayoutComponentBase
+@using System.Security.Claims
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Theme
+@inject AuthenticationStateProvider AuthStateProvider
+
+<MudThemeProvider Theme="KpiCorporateTheme.Theme" />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudPopoverProvider />
+
+<MudLayout Class="kpi-layout">
+    <MudAppBar Elevation="0" Class="kpi-appbar" Dense="true">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Default" Edge="Edge.Start" OnClick="DrawerToggle" aria-label="Mở menu" />
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="ml-1">
+            <MudAvatar Size="Size.Small" Class="kpi-appbar-logo">
+                <MudIcon Icon="@Icons.Material.Filled.Insights" Size="Size.Small" />
+            </MudAvatar>
+            <MudStack Spacing="0">
+                <MudText Typo="Typo.subtitle1">Hệ thống KPI</MudText>
+                <MudHidden Breakpoint="Breakpoint.Sm" Invert="true">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Đánh giá hiệu suất nhân sự</MudText>
+                </MudHidden>
+            </MudStack>
+        </MudStack>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized>
+                <MudChip T="string" Icon="@Icons.Material.Filled.Person" Variant="Variant.Outlined" Size="Size.Small" Class="kpi-user-chip mr-2">
+                    @_displayName
+                </MudChip>
+            </Authorized>
+            <NotAuthorized>
+                <MudButton Href="/login" Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Login" Size="Size.Small">
+                    Đăng nhập
+                </MudButton>
+            </NotAuthorized>
+        </AuthorizeView>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen"
+               Variant="DrawerVariant.Responsive"
+               Elevation="2"
+               Class="kpi-drawer"
+               ClipMode="DrawerClipMode.Always">
+        <MudDrawerHeader Class="kpi-drawer-header">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="w-100">
+                <MudAvatar Size="Size.Medium" Class="kpi-drawer-avatar">
+                    <MudIcon Icon="@Icons.Material.Filled.Insights" />
+                </MudAvatar>
+                <MudStack Spacing="0" Class="flex-grow-1">
+                    <MudText Typo="Typo.subtitle1" Class="kpi-drawer-brand">KPI System</MudText>
+                    <MudText Typo="Typo.caption" Class="kpi-drawer-tagline">Quản lý & đánh giá KPI</MudText>
+                </MudStack>
+            </MudStack>
+        </MudDrawerHeader>
+        <NavMenu />
+    </MudDrawer>
+
+    <MudMainContent Class="kpi-main-content">
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-4 px-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+    private string _displayName = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        _displayName = ResolveDisplayName(authState.User);
+    }
+
+    private void DrawerToggle() => _drawerOpen = !_drawerOpen;
+
+    private static string ResolveDisplayName(ClaimsPrincipal user)
+    {
+        if (user.Identity?.IsAuthenticated != true)
+            return "";
+
+        return user.FindFirst("full_name")?.Value
+               ?? user.FindFirst(ClaimTypes.Name)?.Value
+               ?? user.Identity?.Name
+               ?? user.FindFirst(ClaimTypes.Email)?.Value
+               ?? "Người dùng";
+    }
+}

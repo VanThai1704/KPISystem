@@ -1,0 +1,688 @@
+@page "/admin/templates/create"
+@page "/admin/templates/edit/{Id:int}"
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@attribute [Authorize(Roles = RoleConstants.Admin)]
+@inject IEvaluationApiService EvaluationService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>@(_isEditMode ? "Chỉnh sửa biểu mẫu" : "Thêm mới biểu mẫu")</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Quản trị hệ thống", Disabled = true },
+        new() { Text = "Biểu mẫu đánh giá", Href = "/admin/templates" },
+        new() { Text = _isEditMode ? "Chỉnh sửa" : "Tạo mới", Disabled = true }
+    })" />
+
+    <div class="d-flex align-center justify-space-between mb-4">
+        <KpiPageHeader Title="@(_isEditMode ? "Chỉnh sửa biểu mẫu" : "Thêm mới biểu mẫu")"
+                       Icon="@(_isEditMode ? Icons.Material.Filled.EditNote : Icons.Material.Filled.NoteAdd)"
+                       Subtitle="Cấu hình thông tin chung, trọng số các phần đánh giá và các tiêu chí chấm điểm chi tiết." />
+        <div class="d-flex gap-2">
+            <MudButton Variant="Variant.Outlined"
+                       OnClick="GoBack"
+                       Class="rounded-lg">
+                Quay lại
+            </MudButton>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Save"
+                       OnClick="SaveTemplateAsync"
+                       Disabled="@(_submitting || !IsFormValid())"
+                       Class="rounded-lg">
+                Lưu biểu mẫu
+            </MudButton>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <KpiLoadingPanel />
+    }
+    else
+    {
+        <MudGrid>
+            <!-- THÔNG TIN CHUNG -->
+            <MudItem xs="12" md="4">
+                <MudPaper Class="pa-4 rounded-lg mb-4" Elevation="1">
+                    <MudText Typo="Typo.h6" Class="mb-3">Cấu hình chung</MudText>
+                    
+                    <MudTextField T="string" Label="Tên biểu mẫu" @bind-Value="_template.Name" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+
+                    <MudSelect T="string" Label="Đối tượng áp dụng" @bind-Value="_template.TargetRole" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" SelectedValuesChanged="OnTargetRoleChanged">
+                        <MudSelectItem Value="@RoleConstants.Employee">Nhân viên (NV)</MudSelectItem>
+                        <MudSelectItem Value="@RoleConstants.MiddleManager">QL Cấp trung (QLCT)</MudSelectItem>
+                        <MudSelectItem Value="@RoleConstants.SeniorManager">QL Cấp cao (QLCC)</MudSelectItem>
+                    </MudSelect>
+
+                    <MudSelect T="int" Label="Quy trình duyệt (Workflow)" @bind-Value="_template.WorkflowId" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
+                        @foreach (var wf in _filteredWorkflows)
+                        {
+                            <MudSelectItem Value="@wf.Id">@wf.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    <MudText Typo="Typo.subtitle2" Class="mt-3 mb-1">Cấu hình các bước phê duyệt</MudText>
+                    <div class="d-flex flex-column gap-1">
+                        <MudCheckBox T="bool" @bind-Value="_template.RequiresDirectMgr" Label="Yêu cầu QLTT chấm điểm" Dense="true" Color="Color.Primary" />
+                        <MudCheckBox T="bool" @bind-Value="_template.RequiresHr" Label="Yêu cầu HR chấm điểm" Dense="true" Color="Color.Primary" />
+                        <MudCheckBox T="bool" @bind-Value="_template.RequiresSeniorMgr" Label="Yêu cầu QLCC duyệt cuối" Dense="true" Color="Color.Primary" />
+                    </div>
+
+                    <MudDivider Class="my-4" />
+
+                    <MudSwitch T="bool" @bind-Value="_template.IsActive" Label="Trạng thái hoạt động" Color="Color.Success" />
+                </MudPaper>
+
+                <!-- TRẠNG THÁI TRỌNG SỐ -->
+                <MudPaper Class="pa-4 rounded-lg" Elevation="1">
+                    <MudText Typo="Typo.h6" Class="mb-3">Kiểm tra trọng số</MudText>
+                    
+                    <div class="d-flex align-center justify-space-between mb-2">
+                        <MudText Typo="Typo.body2">Tổng trọng số các phần (Sections):</MudText>
+                        <MudChip T="string" Color="@(GetTotalSectionWeight() == 100m ? Color.Success : Color.Error)" Size="Size.Small">
+                            @GetTotalSectionWeight()% / 100%
+                        </MudChip>
+                    </div>
+
+                    @foreach (var sec in _template.Sections)
+                    {
+                        if (sec.SectionType == "criteria")
+                        {
+                            var sum = sec.Criteria.Sum(c => c.Weight);
+                            <div class="d-flex align-center justify-space-between mt-2 pl-3" style="border-left: 2px solid var(--mud-palette-primary);">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@sec.SectionName:</MudText>
+                                <MudChip T="string" Color="@(sum == 100m ? Color.Success : Color.Error)" Size="Size.Small" Variant="Variant.Text">
+                                    @sum% / 100%
+                                </MudChip>
+                            </div>
+                        }
+                    }
+                </MudPaper>
+            </MudItem>
+
+            <!-- DANH SÁCH MỤC ĐÁNH GIÁ (SECTIONS) -->
+            <MudItem xs="12" md="8">
+                <MudPaper Class="pa-4 rounded-lg" Elevation="1">
+                    <div class="d-flex align-center justify-space-between mb-4">
+                        <MudText Typo="Typo.h6">Danh sách phần đánh giá (Sections)</MudText>
+                        <MudButton StartIcon="@Icons.Material.Filled.Add"
+                                   Color="Color.Primary"
+                                   Variant="Variant.Outlined"
+                                   OnClick="AddSection"
+                                   Size="Size.Small"
+                                   Class="rounded-lg">
+                            Thêm Section
+                        </MudButton>
+                    </div>
+
+                    @if (!_template.Sections.Any())
+                    {
+                        <MudAlert Severity="Severity.Warning" Class="rounded-lg">Chưa có phần đánh giá nào. Vui lòng bấm nút Thêm Section.</MudAlert>
+                    }
+                    else
+                    {
+                        <MudExpansionPanels MultiExpansion="true">
+                            @foreach (var section in _template.Sections.OrderBy(s => s.DisplayOrder))
+                            {
+                                var sec = section; // Local copy for lambda safety
+                                <MudExpansionPanel Expanded="true" Class="mb-2 border rounded-lg">
+                                    <TitleContent>
+                                        <div class="d-flex align-center justify-space-between w-100 pr-4">
+                                            <div class="d-flex align-center gap-2">
+                                                <MudIcon Icon="@(sec.SectionType == "criteria" ? Icons.Material.Filled.FormatListNumbered : Icons.Material.Filled.Subject)" Color="Color.Primary" />
+                                                <MudText Typo="Typo.subtitle1" Class="font-weight-bold">
+                                                    @(string.IsNullOrWhiteSpace(sec.SectionName) ? "Chưa đặt tên Section" : sec.SectionName)
+                                                </MudText>
+                                                <MudChip T="string" Color="Color.Primary" Size="Size.Small" Variant="Variant.Text">
+                                                    Trọng số: @sec.Weight%
+                                                </MudChip>
+                                            </div>
+                                        </div>
+                                    </TitleContent>
+                                    <ChildContent>
+                                        <!-- CẤU HÌNH SECTION -->
+                                        <MudGrid Class="mb-3">
+                                            <MudItem xs="12" sm="4">
+                                                <MudTextField T="string" Label="Tên phần đánh giá" @bind-Value="sec.SectionName" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                            </MudItem>
+                                            <MudItem xs="12" sm="2">
+                                                <MudNumericField T="decimal" Label="Trọng số (%)" @bind-Value="sec.Weight" Required="true" Min="0" Max="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                            </MudItem>
+                                            <MudItem xs="12" sm="3">
+                                                <MudSelect T="string" Label="Loại phần" @bind-Value="sec.SectionType" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                    <MudSelectItem Value="@("criteria")">Chấm điểm tiêu chí</MudSelectItem>
+                                                    <MudSelectItem Value="@("freetext")">Nhập liệu tự do</MudSelectItem>
+                                                </MudSelect>
+                                            </MudItem>
+                                            <MudItem xs="12" sm="3" Class="d-flex align-center justify-end gap-1">
+                                                <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" OnClick="@(() => MoveSectionUp(sec))" Disabled="@IsFirstSection(sec)" />
+                                                <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" OnClick="@(() => MoveSectionDown(sec))" Disabled="@IsLastSection(sec)" />
+                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveSection(sec))" />
+                                            </MudItem>
+                                        </MudGrid>
+
+                                        <MudGrid Class="mb-3">
+                                            <MudItem xs="12" sm="4">
+                                                <MudSelect T="string" Label="Người đánh giá mục này" @bind-Value="sec.EvaluatedBy" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                                    <MudSelectItem Value="@(RoleConstants.Employee)">Nhân viên tự chấm (NV)</MudSelectItem>
+                                                    <MudSelectItem Value="@(RoleConstants.MiddleManager)">Quản lý trực tiếp (QLTT)</MudSelectItem>
+                                                    <MudSelectItem Value="@(RoleConstants.HR)">Phòng nhân sự (HR)</MudSelectItem>
+                                                    <MudSelectItem Value="@(RoleConstants.SeniorManager)">Quản lý cấp cao (QLCC)</MudSelectItem>
+                                                </MudSelect>
+                                            </MudItem>
+                                        </MudGrid>
+
+                                        <!-- TIÊU CHÍ (CRITERIA) NẾU LOẠI LÀ CRITERIA -->
+                                        @if (sec.SectionType == "criteria")
+                                        {
+                                            <MudDivider Class="my-3" />
+                                            <div class="d-flex align-center justify-space-between mb-2">
+                                                <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="font-weight-bold">Danh sách tiêu chí chấm điểm</MudText>
+                                                <MudButton StartIcon="@Icons.Material.Filled.Add"
+                                                           Color="Color.Secondary"
+                                                           Variant="Variant.Text"
+                                                           OnClick="@(() => AddCriterion(sec))"
+                                                           Size="Size.Small">
+                                                    Thêm tiêu chí
+                                                </MudButton>
+                                            </div>
+
+                                            @if (!sec.Criteria.Any())
+                                            {
+                                                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">Hãy thêm ít nhất một tiêu chí cho phần này.</MudAlert>
+                                            }
+                                            else
+                                            {
+                                                <MudTable Items="@sec.Criteria.OrderBy(c => c.DisplayOrder)" Dense="true" Hover="true" Elevation="0" Bordered="true" Class="mb-2">
+                                                    <HeaderContent>
+                                                        <MudTh Style="width: 30%">Tên tiêu chí</MudTh>
+                                                        <MudTh Style="width: 40%">Mô tả</MudTh>
+                                                        <MudTh Style="width: 10%; text-align:center">Điểm tối đa</MudTh>
+                                                        <MudTh Style="width: 10%; text-align:center">Trọng số (%)</MudTh>
+                                                        <MudTh Style="width: 10%; text-align:right">Thao tác</MudTh>
+                                                    </HeaderContent>
+                                                    <RowTemplate Context="crit">
+                                                        <MudTd DataLabel="Tên">
+                                                            <MudTextField T="string" @bind-Value="crit.Name" Required="true" Variant="Variant.Text" Margin="Margin.Dense" />
+                                                        </MudTd>
+                                                        <MudTd DataLabel="Mô tả">
+                                                            <MudTextField T="string" @bind-Value="crit.Description" Variant="Variant.Text" Margin="Margin.Dense" />
+                                                        </MudTd>
+                                                        <MudTd DataLabel="Điểm tối đa" Style="text-align:center">
+                                                            <MudNumericField T="decimal" @bind-Value="crit.MaxScore" Required="true" Min="1" Max="100" Variant="Variant.Text" Margin="Margin.Dense" Style="text-align:center" />
+                                                        </MudTd>
+                                                        <MudTd DataLabel="Trọng số" Style="text-align:center">
+                                                            <MudNumericField T="decimal" @bind-Value="crit.Weight" Required="true" Min="0" Max="100" Variant="Variant.Text" Margin="Margin.Dense" Style="text-align:center" />
+                                                        </MudTd>
+                                                        <MudTd DataLabel="Thao tác" Style="text-align:right">
+                                                            <div class="d-flex justify-end gap-1">
+                                                                <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" OnClick="@(() => MoveCriterionUp(sec, crit))" Disabled="@IsFirstCriterion(sec, crit)" />
+                                                                <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" OnClick="@(() => MoveCriterionDown(sec, crit))" Disabled="@IsLastCriterion(sec, crit)" />
+                                                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => RemoveCriterion(sec, crit))" />
+                                                            </div>
+                                                        </MudTd>
+                                                    </RowTemplate>
+                                                </MudTable>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <!-- FORM FIELDS MANAGEMENT FOR FREETEXT SECTIONS -->
+                                            <MudDivider Class="my-3" />
+                                            <div class="d-flex align-center justify-space-between mb-2">
+                                                <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="font-weight-bold">
+                                                    <MudIcon Icon="@Icons.Material.Filled.TextFields" Size="Size.Small" Class="mr-1" />
+                                                    Danh sách trường nhập liệu
+                                                </MudText>
+                                                <MudButton StartIcon="@Icons.Material.Filled.Add"
+                                                           Color="Color.Secondary"
+                                                           Variant="Variant.Text"
+                                                           OnClick="@(() => AddFormField(sec, null))"
+                                                           Size="Size.Small">
+                                                    Thêm trường
+                                                </MudButton>
+                                            </div>
+
+                                            @if (!sec.FormFields.Any())
+                                            {
+                                                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                                                    Chưa có trường nhập liệu nào. Bấm "Thêm trường" để thêm.
+                                                </MudAlert>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var field in sec.FormFields.OrderBy(f => f.DisplayOrder).ToList())
+                                                {
+                                                    var f = field;
+                                                    var sectionRef = sec;
+                                                    <AdminFormFieldEditor @key="@(f.TempKey ?? f.Id.ToString())"
+                                                                          Field="f"
+                                                                          Depth="0"
+                                                                          DefaultRole="@sec.EvaluatedBy"
+                                                                          IsFirst="@(sec.FormFields.OrderBy(x => x.DisplayOrder).FirstOrDefault() == f)"
+                                                                          IsLast="@(sec.FormFields.OrderBy(x => x.DisplayOrder).LastOrDefault() == f)"
+                                                                          OnMoveUp="@((ff) => MoveFormFieldUp(sectionRef, ff))"
+                                                                          OnMoveDown="@((ff) => MoveFormFieldDown(sectionRef, ff))"
+                                                                          OnDelete="@((ff) => RemoveFormField(sectionRef, ff))" />
+                                                }
+                                            }
+                                        }
+                                    </ChildContent>
+                                </MudExpansionPanel>
+                            }
+                        </MudExpansionPanels>
+                    }
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    }
+</KpiPageShell>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private AdminFormTemplateDto _template = new();
+    private List<WorkflowTemplateDto> _workflows = new();
+    private List<WorkflowTemplateDto> _filteredWorkflows = new();
+    private bool _isEditMode;
+    private bool _loading = true;
+    private bool _submitting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isEditMode = Id.HasValue && Id.Value > 0;
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        try
+        {
+            _workflows = await EvaluationService.GetWorkflowTemplatesAsync();
+
+            if (_isEditMode)
+            {
+                var data = await EvaluationService.GetAdminTemplateDetailsAsync(Id!.Value);
+                if (data != null)
+                {
+                    _template = data;
+                }
+                else
+                {
+                    Snackbar.Add("Không tìm thấy biểu mẫu cần chỉnh sửa.", Severity.Error);
+                    Navigation.NavigateTo("/admin/templates");
+                    return;
+                }
+            }
+            else
+            {
+                _template = new AdminFormTemplateDto
+                {
+                    TargetRole = RoleConstants.Employee,
+                    IsActive = true,
+                    RequiresDirectMgr = true,
+                    RequiresSeniorMgr = true
+                };
+            }
+
+            FilterWorkflows();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Lỗi tải dữ liệu: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void FilterWorkflows()
+    {
+        _filteredWorkflows = _workflows
+            .Where(w => string.Equals(w.TargetRole, _template.TargetRole, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (!_filteredWorkflows.Any(w => w.Id == _template.WorkflowId))
+        {
+            _template.WorkflowId = _filteredWorkflows.FirstOrDefault()?.Id ?? 0;
+        }
+    }
+
+    private void OnTargetRoleChanged()
+    {
+        FilterWorkflows();
+        
+        // Auto check direct/senior manager rules based on role
+        if (_template.TargetRole == RoleConstants.SeniorManager)
+        {
+            _template.RequiresDirectMgr = false; // direct manager is optional for senior manager
+        }
+        else
+        {
+            _template.RequiresDirectMgr = true;
+        }
+    }
+
+    private decimal GetTotalSectionWeight()
+    {
+        return _template.Sections.Sum(s => s.Weight);
+    }
+
+    private bool IsFormValid()
+    {
+        if (string.IsNullOrWhiteSpace(_template.Name)) return false;
+        if (string.IsNullOrWhiteSpace(_template.TargetRole)) return false;
+        if (_template.WorkflowId <= 0) return false;
+
+        // Weights validation
+        if (GetTotalSectionWeight() != 100m) return false;
+
+        foreach (var sec in _template.Sections)
+        {
+            if (string.IsNullOrWhiteSpace(sec.SectionName)) return false;
+            if (string.IsNullOrWhiteSpace(sec.EvaluatedBy)) return false;
+
+            if (sec.SectionType == "criteria")
+            {
+                if (!sec.Criteria.Any()) return false;
+                if (sec.Criteria.Sum(c => c.Weight) != 100m) return false;
+
+                foreach (var crit in sec.Criteria)
+                {
+                    if (string.IsNullOrWhiteSpace(crit.Name)) return false;
+                    if (crit.MaxScore <= 0) return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    // --- SECTION MANAGEMENT ---
+
+    private void AddSection()
+    {
+        var maxOrder = _template.Sections.Any() ? _template.Sections.Max(s => s.DisplayOrder) : 0;
+        _template.Sections.Add(new AdminFormSectionDto
+        {
+            SectionName = $"Phần đánh giá {_template.Sections.Count + 1}",
+            SectionType = "criteria",
+            EvaluatedBy = _template.TargetRole == RoleConstants.Employee ? RoleConstants.MiddleManager : RoleConstants.SeniorManager,
+            Weight = _template.Sections.Count == 0 ? 100m : 0m,
+            DisplayOrder = maxOrder + 1
+        });
+    }
+
+    private void RemoveSection(AdminFormSectionDto section)
+    {
+        _template.Sections.Remove(section);
+        ReorderSections();
+    }
+
+    private void ReorderSections()
+    {
+        var ordered = _template.Sections.OrderBy(s => s.DisplayOrder).ToList();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].DisplayOrder = i + 1;
+        }
+    }
+
+    private bool IsFirstSection(AdminFormSectionDto section)
+    {
+        return _template.Sections.OrderBy(s => s.DisplayOrder).FirstOrDefault() == section;
+    }
+
+    private bool IsLastSection(AdminFormSectionDto section)
+    {
+        return _template.Sections.OrderBy(s => s.DisplayOrder).LastOrDefault() == section;
+    }
+
+    private void MoveSectionUp(AdminFormSectionDto section)
+    {
+        var ordered = _template.Sections.OrderBy(s => s.DisplayOrder).ToList();
+        var index = ordered.IndexOf(section);
+        if (index > 0)
+        {
+            var prev = ordered[index - 1];
+            var temp = prev.DisplayOrder;
+            prev.DisplayOrder = section.DisplayOrder;
+            section.DisplayOrder = temp;
+        }
+    }
+
+    private void MoveSectionDown(AdminFormSectionDto section)
+    {
+        var ordered = _template.Sections.OrderBy(s => s.DisplayOrder).ToList();
+        var index = ordered.IndexOf(section);
+        if (index >= 0 && index < ordered.Count - 1)
+        {
+            var next = ordered[index + 1];
+            var temp = next.DisplayOrder;
+            next.DisplayOrder = section.DisplayOrder;
+            section.DisplayOrder = temp;
+        }
+    }
+
+    // --- CRITERIA MANAGEMENT ---
+
+    private void AddCriterion(AdminFormSectionDto section)
+    {
+        var maxOrder = section.Criteria.Any() ? section.Criteria.Max(c => c.DisplayOrder) : 0;
+        section.Criteria.Add(new AdminCriterionDto
+        {
+            Name = $"Tiêu chí {section.Criteria.Count + 1}",
+            MaxScore = 10m,
+            Weight = section.Criteria.Count == 0 ? 100m : 0m,
+            DisplayOrder = maxOrder + 1
+        });
+    }
+
+    private void RemoveCriterion(AdminFormSectionDto section, AdminCriterionDto criterion)
+    {
+        section.Criteria.Remove(criterion);
+        ReorderCriteria(section);
+    }
+
+    private void ReorderCriteria(AdminFormSectionDto section)
+    {
+        var ordered = section.Criteria.OrderBy(c => c.DisplayOrder).ToList();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].DisplayOrder = i + 1;
+        }
+    }
+
+    private bool IsFirstCriterion(AdminFormSectionDto section, AdminCriterionDto criterion)
+    {
+        return section.Criteria.OrderBy(c => c.DisplayOrder).FirstOrDefault() == criterion;
+    }
+
+    private bool IsLastCriterion(AdminFormSectionDto section, AdminCriterionDto criterion)
+    {
+        return section.Criteria.OrderBy(c => c.DisplayOrder).LastOrDefault() == criterion;
+    }
+
+    private void MoveCriterionUp(AdminFormSectionDto section, AdminCriterionDto criterion)
+    {
+        var ordered = section.Criteria.OrderBy(c => c.DisplayOrder).ToList();
+        var index = ordered.IndexOf(criterion);
+        if (index > 0)
+        {
+            var prev = ordered[index - 1];
+            var temp = prev.DisplayOrder;
+            prev.DisplayOrder = criterion.DisplayOrder;
+            criterion.DisplayOrder = temp;
+        }
+    }
+
+    private void MoveCriterionDown(AdminFormSectionDto section, AdminCriterionDto criterion)
+    {
+        var ordered = section.Criteria.OrderBy(c => c.DisplayOrder).ToList();
+        var index = ordered.IndexOf(criterion);
+        if (index >= 0 && index < ordered.Count - 1)
+        {
+            var next = ordered[index + 1];
+            var temp = next.DisplayOrder;
+            next.DisplayOrder = criterion.DisplayOrder;
+            criterion.DisplayOrder = temp;
+        }
+    }
+
+    // --- FORM FIELD MANAGEMENT (Freetext sections) ---
+
+    private void AddFormField(AdminFormSectionDto section, AdminFormFieldDto? parent)
+    {
+        var targetList = parent?.Children ?? section.FormFields;
+        var maxOrder = targetList.Any() ? targetList.Max(f => f.DisplayOrder) : 0;
+
+        targetList.Add(new AdminFormFieldDto
+        {
+            Label = $"Trường {targetList.Count + 1}",
+            FieldType = "textarea",
+            AssignedRole = section.EvaluatedBy,
+            DisplayOrder = maxOrder + 1,
+            IsRequired = false,
+            TempKey = Guid.NewGuid().ToString("N")
+        });
+    }
+
+    private void RemoveFormField(AdminFormSectionDto section, AdminFormFieldDto field)
+    {
+        // Try to find and remove from root level
+        if (section.FormFields.Remove(field))
+        {
+            ReorderFormFields(section.FormFields);
+            return;
+        }
+
+        // Search in children recursively
+        RemoveFormFieldRecursive(section.FormFields, field);
+    }
+
+    private bool RemoveFormFieldRecursive(List<AdminFormFieldDto> fields, AdminFormFieldDto target)
+    {
+        foreach (var f in fields)
+        {
+            if (f.Children.Remove(target))
+            {
+                ReorderFormFields(f.Children);
+                return true;
+            }
+            if (RemoveFormFieldRecursive(f.Children, target))
+                return true;
+        }
+        return false;
+    }
+
+    private void ReorderFormFields(List<AdminFormFieldDto> fields)
+    {
+        var ordered = fields.OrderBy(f => f.DisplayOrder).ToList();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].DisplayOrder = i + 1;
+        }
+    }
+
+    private List<AdminFormFieldDto> GetSiblingList(AdminFormSectionDto section, AdminFormFieldDto field)
+    {
+        if (section.FormFields.Contains(field))
+            return section.FormFields;
+
+        return FindParentList(section.FormFields, field) ?? section.FormFields;
+    }
+
+    private List<AdminFormFieldDto>? FindParentList(List<AdminFormFieldDto> fields, AdminFormFieldDto target)
+    {
+        foreach (var f in fields)
+        {
+            if (f.Children.Contains(target))
+                return f.Children;
+            var result = FindParentList(f.Children, target);
+            if (result != null) return result;
+        }
+        return null;
+    }
+
+    private bool IsFirstFormField(AdminFormSectionDto section, AdminFormFieldDto field)
+    {
+        var siblings = GetSiblingList(section, field);
+        return siblings.OrderBy(f => f.DisplayOrder).FirstOrDefault() == field;
+    }
+
+    private bool IsLastFormField(AdminFormSectionDto section, AdminFormFieldDto field)
+    {
+        var siblings = GetSiblingList(section, field);
+        return siblings.OrderBy(f => f.DisplayOrder).LastOrDefault() == field;
+    }
+
+    private void MoveFormFieldUp(AdminFormSectionDto section, AdminFormFieldDto field)
+    {
+        var siblings = GetSiblingList(section, field);
+        var ordered = siblings.OrderBy(f => f.DisplayOrder).ToList();
+        var index = ordered.IndexOf(field);
+        if (index > 0)
+        {
+            var prev = ordered[index - 1];
+            (prev.DisplayOrder, field.DisplayOrder) = (field.DisplayOrder, prev.DisplayOrder);
+        }
+    }
+
+    private void MoveFormFieldDown(AdminFormSectionDto section, AdminFormFieldDto field)
+    {
+        var siblings = GetSiblingList(section, field);
+        var ordered = siblings.OrderBy(f => f.DisplayOrder).ToList();
+        var index = ordered.IndexOf(field);
+        if (index >= 0 && index < ordered.Count - 1)
+        {
+            var next = ordered[index + 1];
+            (next.DisplayOrder, field.DisplayOrder) = (field.DisplayOrder, next.DisplayOrder);
+        }
+    }
+
+    // --- SAVE ---
+
+    private async Task SaveTemplateAsync()
+    {
+        if (!IsFormValid())
+        {
+            Snackbar.Add("Thông tin biểu mẫu không hợp lệ. Vui lòng kiểm tra lại trọng số.", Severity.Warning);
+            return;
+        }
+
+        _submitting = true;
+        try
+        {
+            var (success, error) = await EvaluationService.SaveAdminTemplateAsync(_template);
+            if (success)
+            {
+                Snackbar.Add("Đã lưu biểu mẫu đánh giá thành công.", Severity.Success);
+                Navigation.NavigateTo("/admin/templates");
+            }
+            else
+            {
+                Snackbar.Add($"Lưu thất bại: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Đã xảy ra lỗi: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/admin/templates");
+    }
+}

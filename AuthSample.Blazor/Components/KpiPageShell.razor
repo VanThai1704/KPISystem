@@ -1,0 +1,9 @@
+@* Vùng nội dung trang — layout đã có MudContainer + drawer responsive *@
+<MudStack Spacing="3" Class="@Class">
+    @ChildContent
+</MudStack>
+
+@code {
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,22 @@
+@page "/access-denied"
+@inject NavigationManager NavigationManager
+
+<PageTitle>Không có quyền truy cập</PageTitle>
+
+<KpiAuthCenter>
+    <MudPaper Class="pa-8 text-center" Style="max-width: 480px; width: 100%;" Elevation="2">
+        <MudIcon Icon="@Icons.Material.Filled.Lock" Color="Color.Error" Class="kpi-error-icon mb-3" />
+        <MudText Typo="Typo.h5" Class="mb-2" Style="font-weight: 700; color: #c62828;">Truy cập bị từ chối</MudText>
+        <MudText Typo="Typo.body1" Class="kpi-auth-subtitle mb-1">
+            Bạn không có quyền truy cập trang này.
+        </MudText>
+        <MudText Typo="Typo.body2" Class="kpi-auth-subtitle mb-5">
+            Vui lòng liên hệ quản trị viên nếu bạn cho rằng đây là lỗi.
+        </MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                   StartIcon="@Icons.Material.Filled.Home"
+                   OnClick="@(() => NavigationManager.NavigateTo("/"))">
+            Về trang chủ
+        </MudButton>
+    </MudPaper>
+</KpiAuthCenter>

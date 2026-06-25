@@ -1,0 +1,218 @@
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+
+@if (!AutoLoad && !_expanded)
+{
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+               StartIcon="@Icons.Material.Filled.Visibility"
+               OnClick="ExpandAndLoadAsync">
+        Xem quy trình & lịch sử
+    </MudButton>
+}
+else if (_loading)
+{
+    <MudStack AlignItems="AlignItems.Center" Class="py-4">
+        <MudProgressCircular Indeterminate="true" Size="Size.Small" />
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Đang tải quy trình...</MudText>
+    </MudStack>
+}
+else if (_workflow == null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">
+        @(_loadError ?? "Không tải được thông tin quy trình phiếu.")
+    </MudAlert>
+}
+else
+{
+    @if (ShowEvaluateeHeader)
+    {
+        <MudStack Spacing="1" Class="mb-3">
+            <MudText Typo="Typo.subtitle1"><strong>@_workflow.EvaluateeName</strong></MudText>
+            @if (!string.IsNullOrWhiteSpace(_workflow.EvaluateeCode))
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@_workflow.EvaluateeCode</MudText>
+            }
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                @_workflow.PeriodName · @_workflow.TemplateName
+            </MudText>
+        </MudStack>
+    }
+
+    @if (ShowSummary)
+    {
+        <MudStack Spacing="1" Class="mb-3">
+            <MudChip T="string" Size="Size.Small" Color="@EvaluationDisplayHelper.GetStatusColor(_workflow.EvaluationStatus)" Variant="Variant.Filled">
+                @_workflow.EvaluationStatusLabel
+            </MudChip>
+        </MudStack>
+    }
+
+    <MudTabs @bind-ActivePanelIndex="_activeTab" Elevation="0" Rounded="true" ApplyEffectsToContainer="true" Class="pa-2">
+        <MudTabPanel Text="Đang xử lý" Icon="@Icons.Material.Filled.PersonPin">
+            @if (_workflow.EvaluationStatus == EvaluationStatusConstants.Completed)
+            {
+                <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Icon="@Icons.Material.Filled.TaskAlt">
+                    Phiếu đã hoàn tất — không còn bước đang chờ xử lý.
+                </MudAlert>
+            }
+            else if (_workflow.CurrentStep == null)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                    Chưa xác định bước đang xử lý.
+                </MudAlert>
+            }
+            else
+            {
+                var cur = _workflow.CurrentStep;
+                <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" sm="6">
+                            <KpiInfoField Label="Bước hiện tại">
+                                <MudText Typo="Typo.body1"><strong>@cur.StepName</strong></MudText>
+                            </KpiInfoField>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <KpiInfoField Label="Vai trò xử lý">
+                                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled">@cur.AssignedRoleLabel</MudChip>
+                            </KpiInfoField>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <KpiInfoField Label="Người đang đánh giá">
+                                <MudText Typo="Typo.body1" Style="font-weight: 600;">@cur.AssigneeName</MudText>
+                                @if (!string.IsNullOrWhiteSpace(cur.AssigneeCode))
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@cur.AssigneeCode</MudText>
+                                }
+                            </KpiInfoField>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <KpiInfoField Label="Trạng thái bước">
+                                <MudChip T="string" Size="Size.Small"
+                                         Color="@EvaluationDisplayHelper.GetStepActionColor(cur.Status)"
+                                         Variant="Variant.Filled">
+                                    @cur.StatusLabel
+                                </MudChip>
+                            </KpiInfoField>
+                        </MudItem>
+                    </MudGrid>
+                </MudPaper>
+            }
+        </MudTabPanel>
+
+        <MudTabPanel Text="Lịch sử đánh giá" Icon="@Icons.Material.Filled.History">
+            @if (!_workflow.Actions.Any())
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">Chưa có hành động nào trên phiếu này.</MudText>
+            }
+            else
+            {
+                <MudTimeline TimelinePosition="TimelinePosition.Start" Class="mt-2">
+                    @foreach (var action in _workflow.Actions)
+                    {
+                        <MudTimelineItem Size="Size.Small"
+                                         Color="@EvaluationDisplayHelper.GetAuditActionColor(action.ActionType)">
+                            <ChildContent>
+                                <MudPaper Class="pa-3 mb-2" Elevation="0" Outlined="true">
+                                    <MudStack Spacing="1">
+                                        <MudText Typo="Typo.body2">
+                                            <strong>@action.ActorName</strong>
+                                            @if (!string.IsNullOrWhiteSpace(action.ActorCode))
+                                            {
+                                                <span class="mud-text-secondary"> · @action.ActorCode</span>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(action.RoleLabel))
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ml-1">@action.RoleLabel</MudChip>
+                                            }
+                                        </MudText>
+                                        <MudText Typo="Typo.body2" Style="font-weight: 600;">@action.ActionLabel</MudText>
+                                        @if (!string.IsNullOrWhiteSpace(action.StepName))
+                                        {
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">Bước: @action.StepName</MudText>
+                                        }
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                            @action.OccurredAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                        </MudText>
+                                        @if (!string.IsNullOrWhiteSpace(action.Detail))
+                                        {
+                                            <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense="true" Class="mt-1 pa-0">
+                                                <strong>Lý do:</strong> @action.Detail
+                                            </MudAlert>
+                                        }
+                                    </MudStack>
+                                </MudPaper>
+                            </ChildContent>
+                        </MudTimelineItem>
+                    }
+                </MudTimeline>
+            }
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@code {
+    [Parameter] public int EvaluationId { get; set; }
+    [Parameter] public bool ShowEvaluateeHeader { get; set; }
+    [Parameter] public bool ShowSummary { get; set; } = true;
+    [Parameter] public int InitialTabIndex { get; set; }
+    /// <summary>false = chỉ tải khi user bấm xem (trang chi tiết phiếu).</summary>
+    [Parameter] public bool AutoLoad { get; set; } = true;
+
+    [Inject] private IEvaluationApiService EvaluationService { get; set; } = default!;
+
+    private EvaluationWorkflowDto? _workflow;
+    private string? _loadError;
+    private bool _loading;
+    private int _activeTab;
+    private int _loadedEvaluationId;
+    private bool _expanded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EvaluationId <= 0)
+            return;
+
+        _activeTab = InitialTabIndex;
+        if (!AutoLoad)
+            return;
+
+        if (_loadedEvaluationId == EvaluationId && _workflow != null)
+            return;
+
+        await LoadAsync();
+    }
+
+    private async Task ExpandAndLoadAsync()
+    {
+        _expanded = true;
+        if (_loadedEvaluationId != EvaluationId || _workflow == null)
+            await LoadAsync();
+    }
+
+    public async Task ReloadAsync()
+    {
+        _loadedEvaluationId = 0;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _loadError = null;
+        _workflow = null;
+
+        var (data, error) = await EvaluationService.GetEvaluationWorkflowAsync(EvaluationId);
+        if (data != null)
+        {
+            _workflow = data;
+            _loadedEvaluationId = EvaluationId;
+        }
+        else
+        {
+            _loadError = error;
+            _loadedEvaluationId = 0;
+        }
+
+        _loading = false;
+    }
+}

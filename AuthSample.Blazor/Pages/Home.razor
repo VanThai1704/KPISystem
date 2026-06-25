@@ -1,0 +1,152 @@
+@page "/"
+@using System.Security.Claims
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@attribute [Authorize]
+@inject IHrAssignmentApiService HrAssignmentService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Trang chủ - KPI System</PageTitle>
+
+<KpiPageShell>
+    <AuthorizeView>
+        <Authorized Context="authUser">
+            @{
+                var roles = KpiUserRoles.From(authUser.User);
+                var displayName = UserDisplayHelper.FormatFromClaims(authUser.User);
+                if (string.IsNullOrWhiteSpace(displayName) || displayName == "—")
+                    displayName = "bạn";
+                var roleText = string.Join(" · ", GetRoleLabels(authUser.User));
+            }
+
+            <KpiPageHeader Title="@($"Xin chào, {displayName}")"
+                           Icon="@Icons.Material.Filled.Home"
+                           Subtitle="@(string.IsNullOrEmpty(roleText) ? "Hệ thống đánh giá KPI" : roleText)" />
+
+            <KpiContentCard Title="Truy cập nhanh">
+                <MudStack Spacing="1">
+                    @if (ShowPendingLink(roles))
+                    {
+                        <MudButton Href="/pending" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.AssignmentTurnedIn" FullWidth="true"
+                                   Class="kpi-home-link justify-start">
+                            Chờ đánh giá
+                        </MudButton>
+                    }
+                    @if (!roles.IsAdminOnly)
+                    {
+                        <MudButton Href="/myEval" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.PersonOutline" FullWidth="true"
+                                   Class="kpi-home-link justify-start">
+                            Phiếu của tôi
+                        </MudButton>
+                    }
+                    @if (roles.CanCreateEvaluation)
+                    {
+                        <MudButton Href="/kpievaluation" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.NoteAdd" FullWidth="true"
+                                   Class="kpi-home-link justify-start">
+                            @EvaluationFormLabels.CreateName
+                        </MudButton>
+                    }
+                    @if (roles.IsAdminOnly)
+                    {
+                        <MudButton Href="/admin/evaluations" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.FactCheck" FullWidth="true"
+                                   Class="kpi-home-link justify-start">
+                            Tất cả phiếu đánh giá
+                        </MudButton>
+                    }
+                    @if (roles.IsHR)
+                    {
+                        <MudButton Href="/hr/employees" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Groups" FullWidth="true"
+                                   Class="kpi-home-link justify-start">
+                            Danh sách nhân viên (HR)
+                        </MudButton>
+                    }
+                    @if ((roles.IsMiddleManager || roles.IsSeniorManager) && !roles.IsAdmin)
+                    {
+                        <MudButton Href="/admin/manager-assignments" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.SupervisorAccount" FullWidth="true"
+                                   Class="kpi-home-link justify-start">
+                            Phân công NV (QLTT / QLCC)
+                        </MudButton>
+                        <MudButton Href="/admin/qlct-assignments" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.ManageAccounts" FullWidth="true"
+                                   Class="kpi-home-link justify-start">
+                            Phân công QL cấp trung
+                        </MudButton>
+                        <MudButton Href="/admin/qlcc-assignments" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.AssignmentInd" FullWidth="true"
+                                   Class="kpi-home-link justify-start">
+                            Phân công QL cấp cao
+                        </MudButton>
+                    }
+                </MudStack>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-3">
+                    Các mục khác (quản trị, phòng ban, người dùng…) nằm ở menu trái.
+                </MudText>
+            </KpiContentCard>
+
+            @if (roles.IsEmployee || roles.IsMiddleManager || roles.IsSeniorManager)
+            {
+                @if (_loadingHr)
+                {
+                    <MudProgressLinear Indeterminate="true" Class="mt-3" />
+                }
+                else if (_myHr != null)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mt-3" Icon="@Icons.Material.Filled.SupervisorAccount">
+                        QLTT: <strong>@(_myHr.DirectManagerName ?? "—")</strong>
+                        · HR: <strong>@(_myHr.HrName ?? "—")</strong>
+                        · QLCC: <strong>@(_myHr.SeniorManagerName ?? "—")</strong>
+                    </MudAlert>
+                }
+                else
+                {
+                    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-3">
+                        Chưa có HR/QL phụ trách — liên hệ Admin để được phân công.
+                    </MudAlert>
+                }
+            }
+        </Authorized>
+    </AuthorizeView>
+</KpiPageShell>
+
+@code {
+    private HrAssignmentDto? _myHr;
+    private bool _loadingHr;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roles = KpiUserRoles.From(authState.User);
+        if (!roles.IsEmployee && !roles.IsMiddleManager && !roles.IsSeniorManager)
+            return;
+
+        _loadingHr = true;
+        _myHr = await HrAssignmentService.GetMyHrAsync();
+        _loadingHr = false;
+    }
+
+    private static bool ShowPendingLink(KpiUserRoles roles) =>
+        !roles.IsAdminOnly
+        && (roles.IsEmployee || roles.IsHR || roles.IsMiddleManager || roles.IsSeniorManager);
+
+    private static IEnumerable<string> GetRoleLabels(ClaimsPrincipal user) =>
+        user.Claims
+            .Where(c => c.Type == ClaimTypes.Role || c.Type.Equals("role", StringComparison.OrdinalIgnoreCase))
+            .Select(c => c.Value switch
+            {
+                RoleConstants.Admin => "Quản trị",
+                RoleConstants.HR => "Nhân sự",
+                RoleConstants.MiddleManager => "QLTT",
+                RoleConstants.SeniorManager => "QLCC",
+                RoleConstants.Employee => "Nhân viên",
+                _ => c.Value
+            })
+            .Distinct();
+}

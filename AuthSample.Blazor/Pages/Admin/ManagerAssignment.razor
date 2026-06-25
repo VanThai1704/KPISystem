@@ -1,0 +1,40 @@
+@page "/admin/manager-assignments"
+@using AuthSample.Blazor.Auth
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = $"{RoleConstants.Admin},{RoleConstants.MiddleManager},{RoleConstants.SeniorManager}")]
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Phân công QLTT / QLCC — Nhân viên</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Phân công QLTT / QLCC (nhân viên)", Disabled = true }
+    })" />
+    <KpiPageHeader Title="Phân công QLTT / QLCC — Nhân viên"
+                   Icon="@Icons.Material.Filled.SupervisorAccount"
+                   Subtitle="@_subtitle" />
+
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3">
+        Gán <strong>QLTT</strong> (MiddleManager) và <strong>QLCC</strong> (SeniorManager) cho <strong>nhân viên</strong>.
+        Quy trình phiếu NV: NV tự đánh giá → QLTT → HR → QLCC.
+        <strong>HR phụ trách</strong> phân công tại menu <MudLink Href="/hr/employees" Typo="Typo.inherit">Nhân sự → Danh sách nhân viên</MudLink>.
+    </MudAlert>
+
+    <NhanVienAssignmentPanel ListCardTitle="Danh sách nhân viên"
+                             CountLabel="nhân viên"
+                             EmptyMessage="Không có nhân viên phù hợp bộ lọc hiện tại." />
+</KpiPageShell>
+
+@code {
+    private string _subtitle = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var isAdmin = KpiUserRoles.From(authState.User).IsAdmin;
+        _subtitle = isAdmin
+            ? "Chỉ hiển thị user có role Nhân viên (Employee). Chỉ Admin được chỉnh sửa."
+            : "Chỉ xem nhân viên bạn là QLTT hoặc QLCC.";
+    }
+}

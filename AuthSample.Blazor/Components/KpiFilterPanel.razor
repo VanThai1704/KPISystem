@@ -1,0 +1,12 @@
+<MudExpansionPanels Class="mb-3" MultiExpansion="false">
+    <MudExpansionPanel Text="@(string.IsNullOrWhiteSpace(Title) ? "Bộ lọc" : Title)"
+                       Icon="@Icons.Material.Filled.FilterList"
+                       Expanded="true">
+        @ChildContent
+    </MudExpansionPanel>
+</MudExpansionPanels>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

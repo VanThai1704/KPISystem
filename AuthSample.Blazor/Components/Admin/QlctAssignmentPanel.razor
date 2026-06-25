@@ -1,0 +1,217 @@
+@inherits ReportingLineAssignmentPanelLogic
+
+@if (IsLoading)
+{
+    <KpiLoadingPanel />
+}
+else
+{
+    var summary = FilteredEmployees.ToList();
+
+    <MudGrid Class="mb-3" Spacing="2">
+        <MudItem xs="6" sm="3">
+            <MudPaper Class="pa-3" Elevation="0" Outlined="true">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Tổng QL cấp trung</MudText>
+                <MudText Typo="Typo.h6">@summary.Count</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" sm="3">
+            <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-color: var(--mud-palette-success);">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Đủ QLTT + QLCC</MudText>
+                <MudText Typo="Typo.h6" Color="Color.Success">@summary.Count(HasFullAssignment)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="6" sm="3">
+            <MudPaper Class="pa-3" Elevation="0" Outlined="true" Style="border-color: var(--mud-palette-warning);">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Thiếu phân công</MudText>
+                <MudText Typo="Typo.h6" Color="Color.Warning">@summary.Count(e => !HasFullAssignment(e))</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="3" Class="d-flex align-center">
+            <MudChip T="string" Icon="@Icons.Material.Filled.AccountTree" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">
+                QLTT đánh giá → QLCC phê duyệt
+            </MudChip>
+        </MudItem>
+    </MudGrid>
+
+    <KpiFilterPanel>
+        <MudGrid>
+            @if (IsAdmin)
+            {
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="string" Label="@ManagerFilterLabel" Value="ManagerFilter" ValueChanged="OnManagerFilterChanged" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem Value="@("all")">Tất cả</MudSelectItem>
+                        <MudSelectItem Value="@("assigned")">Đã có QLTT</MudSelectItem>
+                        <MudSelectItem Value="@("unassigned")">Chưa có QLTT</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+            }
+            <MudItem xs="12" sm="6" md="@(IsAdmin ? 4 : 6)">
+                <MudSelect T="string" Label="Phòng ban" Value="DepartmentFilter" ValueChanged="OnDepartmentFilterChanged" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    <MudSelectItem Value="@((string?)null)">Tất cả phòng ban</MudSelectItem>
+                    @foreach (var dept in Departments)
+                    {
+                        <MudSelectItem Value="@dept.Name">@dept.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="@(IsAdmin ? 4 : 6)">
+                <MudTextField @bind-Value="SearchString" Label="Tìm kiếm" Placeholder="@SearchPlaceholder" Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" Class="d-flex align-center gap-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => LoadDataAsync(forceRefresh: true))" StartIcon="@Icons.Material.Filled.Refresh">Tải lại</MudButton>
+                @if (HasActiveFilters)
+                {
+                    <MudButton Variant="Variant.Outlined" OnClick="ClearFiltersAsync" StartIcon="@Icons.Material.Filled.FilterAltOff">Xóa bộ lọc</MudButton>
+                }
+            </MudItem>
+        </MudGrid>
+    </KpiFilterPanel>
+
+    @if (!CanEditAssignments)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3" Dense="true">
+            Chế độ chỉ xem — chỉ Admin mới được thay đổi phân công.
+        </MudAlert>
+    }
+
+    <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true" Class="mb-2">
+        Danh sách người dùng có vai trò <strong>MiddleManager</strong> (QL cấp trung) và không có vai trò QL cấp cao (SeniorManager).
+    </MudAlert>
+
+    <KpiContentCard Title="@ListCardTitle">
+        @{
+            var filteredList = FilteredEmployees.ToList();
+        }
+        <MudTable T="ReportingLineEmployeeDto" Items="@filteredList" Hover="true" Striped="true" Breakpoint="Breakpoint.Sm" Dense="true" Elevation="0">
+            <ToolBarContent>
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                    <MudIcon Icon="@Icons.Material.Filled.ManageAccounts" Size="Size.Small" Color="Color.Primary" />
+                    <MudText Typo="Typo.body2"><b>@filteredList.Count</b> @CountLabel</MudText>
+                </MudStack>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Mã</MudTh>
+                <MudTh>QL cấp trung</MudTh>
+                <MudTh>Chức vụ</MudTh>
+                <MudTh>Phòng ban</MudTh>
+                <MudTh>Mẫu phiếu</MudTh>
+                <MudTh>QLTT (chấm)</MudTh>
+                <MudTh>QLCC (duyệt)</MudTh>
+                <MudTh>Trạng thái</MudTh>
+                <MudTh>Thao tác</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="emp">
+                <MudTd DataLabel="Mã"><KpiEmployeeCode Code="@emp.EmployeeCode" /></MudTd>
+                <MudTd DataLabel="QL cấp trung">
+                    <MudText Typo="Typo.body2" Style="font-weight: 600;">@emp.EmployeeName</MudText>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Primary">MiddleManager</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Chức vụ"><KpiOptionalText Value="@emp.Title" /></MudTd>
+                <MudTd DataLabel="Phòng ban"><KpiOptionalText Value="@emp.DepartmentName" /></MudTd>
+                <MudTd DataLabel="Mẫu phiếu">
+                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Outlined">HCNS-04-02</MudChip>
+                </MudTd>
+                <MudTd DataLabel="QLTT (chấm)">
+                    <MudText Typo="Typo.body2">@FormatManagerCell(emp.MiddleManagerName, emp.MiddleManagerId, MiddleManagers)</MudText>
+                </MudTd>
+                <MudTd DataLabel="QLCC (duyệt)">
+                    <MudText Typo="Typo.body2">@FormatManagerCell(emp.SeniorManagerName, emp.SeniorManagerId, SeniorManagers)</MudText>
+                </MudTd>
+                <MudTd DataLabel="Trạng thái">
+                    @if (HasFullAssignment(emp))
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Sẵn sàng tạo phiếu QLCT</MudChip>
+                    }
+                    else if (emp.MiddleManagerId is > 0)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled">Thiếu QLCC</MudChip>
+                    }
+                    else if (emp.SeniorManagerId is > 0)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled">Thiếu QLTT</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled">Chưa phân công</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Thao tác">
+                    @if (CanEditAssignments)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => OpenEditDialog(emp))" title="Phân công quản lý" />
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">—</MudText>
+                    }
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="my-4">@EmptyMessage</MudAlert>
+            </NoRecordsContent>
+            <PagerContent><MudTablePager PageSizeOptions="new int[] { 10, 25, 50 }" /></PagerContent>
+        </MudTable>
+    </KpiContentCard>
+
+    <MudDialog @bind-Visible="IsEditDialogOpen" Options="@(new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true })">
+        <TitleContent>
+            <MudText Typo="Typo.h6">Phân công Quản lý - @EditingEmployee?.EmployeeName</MudText>
+        </TitleContent>
+        <DialogContent>
+            <MudStack Spacing="3" Class="py-2">
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                    Mã NV: <strong>@EditingEmployee?.EmployeeCode</strong><br />
+                    Chức vụ: <strong>@EditingEmployee?.Title</strong><br />
+                    Phòng ban: <strong>@EditingEmployee?.DepartmentName</strong>
+                </MudAlert>
+
+                <MudAutocomplete T="ManagerOptionDto"
+                                 Label="Quản lý trực tiếp (QLTT)"
+                                 Value="SelectedMiddleManager"
+                                 ValueChanged="@(m => SelectedMiddleManager = m)"
+                                 SearchFunc="SearchMiddleManagersAsync"
+                                 ToStringFunc="GetManagerOptionLabel"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="false"
+                                 CoerceValue="false"
+                                 Clearable="true"
+                                 Strict="false"
+                                 OpenOnFocus="true"
+                                 Adornment="Adornment.End"
+                                 AdornmentIcon="@Icons.Material.Filled.ArrowDropDown"
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Placeholder="Nhập tên / mã NV để tìm..." />
+
+                <MudAutocomplete T="ManagerOptionDto"
+                                 Label="Quản lý cấp cao (QLCC)"
+                                 Value="SelectedSeniorManager"
+                                 ValueChanged="@(m => SelectedSeniorManager = m)"
+                                 SearchFunc="SearchSeniorManagersAsync"
+                                 ToStringFunc="GetManagerOptionLabel"
+                                 ResetValueOnEmptyText="true"
+                                 CoerceText="false"
+                                 CoerceValue="false"
+                                 Clearable="true"
+                                 Strict="false"
+                                 OpenOnFocus="true"
+                                 Adornment="Adornment.End"
+                                 AdornmentIcon="@Icons.Material.Filled.ArrowDropDown"
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Placeholder="Nhập tên / mã NV để tìm..." />
+            </MudStack>
+        </DialogContent>
+        <DialogActions>
+            <MudButton Variant="Variant.Text" OnClick="CloseEditDialog">Hủy</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveEditDialogAsync">Lưu phân công</MudButton>
+        </DialogActions>
+    </MudDialog>
+}
+
+@code {
+    protected override ReportingLineListKind ListKind => ReportingLineListKind.QlCapTrung;
+}
+

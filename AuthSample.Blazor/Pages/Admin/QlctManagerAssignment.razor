@@ -1,0 +1,44 @@
+@page "/admin/qlct-assignments"
+@using AuthSample.Blazor.Auth
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = $"{RoleConstants.Admin},{RoleConstants.MiddleManager},{RoleConstants.SeniorManager}")]
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Phân công QLTT / QLCC — QL cấp trung</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Phân công QL cấp trung", Disabled = true }
+    })" />
+    <KpiPageHeader Title="Phân công QLTT / QLCC — QL cấp trung"
+                   Icon="@Icons.Material.Filled.ManageAccounts"
+                   Subtitle="@_subtitle" />
+
+    <MudPaper Class="pa-4 mb-3" Elevation="0" Outlined="true" Style="border-left: 4px solid var(--mud-palette-primary);">
+        <MudText Typo="Typo.subtitle1" Class="mb-1"><strong>Khác trang Phân công NV</strong></MudText>
+        <MudText Typo="Typo.body2">
+            Đây là đối tượng <strong>được đánh giá</strong> (phiếu QL cấp trung BM HCNS-04-02), không phải nhân viên thường.
+            QLTT ở đây là <strong>người chấm</strong>; QL cấp trung trong bảng là <strong>người được chấm</strong>.
+            Không có HR, không có bước tự đánh giá.
+        </MudText>
+    </MudPaper>
+
+    <QlctAssignmentPanel ListCardTitle="Danh sách QL cấp trung"
+                         CountLabel="QL cấp trung"
+                         SearchPlaceholder="Mã / họ tên / phòng ban"
+                         EmptyMessage="Không có QL cấp trung phù hợp bộ lọc hiện tại." />
+</KpiPageShell>
+
+@code {
+    private string _subtitle = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var isAdmin = KpiUserRoles.From(authState.User).IsAdmin;
+        _subtitle = isAdmin
+            ? "Đối tượng phiếu đánh giá QL cấp trung. Chỉ Admin được chỉnh sửa."
+            : "Chỉ xem QL cấp trung bạn là QLTT hoặc QLCC.";
+    }
+}

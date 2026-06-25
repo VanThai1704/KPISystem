@@ -1,0 +1,335 @@
+@page "/admin/departments"
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@attribute [Authorize(Roles = RoleConstants.Admin)]
+@inject IUserApiService UserApiService
+@inject ISnackbar Snackbar
+
+<PageTitle>Quản lý phòng ban</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Quản trị hệ thống", Href = "/admin/users" },
+        new() { Text = "Phòng ban", Disabled = true }
+    })" />
+    <KpiPageHeader Title="Quản lý phòng ban"
+                   Icon="@Icons.Material.Filled.CorporateFare"
+                   Subtitle="Cấu trúc tổ chức và số lượng nhân viên theo phòng ban." />
+
+    @if (_loading)
+    {
+        <KpiLoadingPanel />
+    }
+    else
+    {
+        @if (_showForm)
+        {
+            <KpiContentCard Title="@(_editingDeptId is null ? "Thêm phòng ban mới" : "Sửa phòng ban")">
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="_formName" Label="Tên phòng ban" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="int?" Label="Phòng ban cha" @bind-Value="_formParentId" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            <MudSelectItem T="int?" Value="@(null)">-- Không có (Phòng ban gốc) --</MudSelectItem>
+                            @if (_departments != null)
+                            {
+                                @foreach (var dept in _departments.Where(d => d.Id != _editingDeptId))
+                                {
+                                    <MudSelectItem T="int?" Value="@dept.Id">@dept.Name</MudSelectItem>
+                                }
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2" Class="d-flex align-center">
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="SaveDepartmentAsync" Class="me-2">Lưu</MudButton>
+                        <MudButton Variant="Variant.Text" OnClick="CancelForm">Hủy</MudButton>
+                    </MudItem>
+                </MudGrid>
+            </KpiContentCard>
+        }
+
+        <KpiContentCard Title="Danh sách phòng ban">
+            <MudTable T="DepartmentDto" Items="@_departments" Hover="true" Striped="true" Breakpoint="Breakpoint.Sm" Dense="true" Elevation="0">
+        <ToolBarContent>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="ShowAddForm">
+                Thêm phòng ban
+            </MudButton>
+        </ToolBarContent>
+        <HeaderContent>
+            <MudTh>ID</MudTh>
+            <MudTh>Tên phòng ban</MudTh>
+            <MudTh>Phòng ban cha</MudTh>
+            <MudTh>Số phòng con</MudTh>
+            <MudTh>Số nhân viên</MudTh>
+            <MudTh>Ngày tạo</MudTh>
+            <MudTh>Thao tác</MudTh>
+        </HeaderContent>
+        <RowTemplate Context="dept">
+            <MudTd DataLabel="ID">@dept.Id</MudTd>
+            <MudTd DataLabel="Tên phòng ban"><strong>@dept.Name</strong></MudTd>
+            <MudTd DataLabel="Phòng ban cha">@dept.ParentName</MudTd>
+            <MudTd DataLabel="Số phòng con">@dept.ChildrenCount</MudTd>
+            <MudTd DataLabel="Số nhân viên">
+                <MudButton Variant="Variant.Text" Color="Color.Info" Size="Size.Small" OnClick="@(() => ViewUsers(dept))">
+                    @dept.UserCount nhân viên
+                </MudButton>
+            </MudTd>
+            <MudTd DataLabel="Ngày tạo">@(dept.CreatedAt.Year > 1 ? dept.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy") : "—")</MudTd>
+            <MudTd DataLabel="Thao tác">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => ShowEditForm(dept))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => PrepareDeleteDepartment(dept))" />
+            </MudTd>
+        </RowTemplate>
+                <PagerContent><MudTablePager /></PagerContent>
+            </MudTable>
+        </KpiContentCard>
+    }
+</KpiPageShell>
+
+<!-- Dialog xem danh sách nhân viên trong phòng ban -->
+<MudDialog @bind-Visible="_isViewUsersDialogOpen" Options="@(new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true })">
+    <DialogContent>
+        <MudText Typo="Typo.h6" GutterBottom="true">Danh sách nhân viên - @_selectedDeptName</MudText>
+        @if (_deptUsers == null || !_deptUsers.Any())
+        {
+            <MudText>Không có nhân viên nào trong phòng ban này.</MudText>
+        }
+        else
+        {
+            <MudTable Items="@_deptUsers" Dense="true" Hover="true">
+                <HeaderContent>
+                    <MudTh>Mã NV</MudTh>
+                    <MudTh>Họ tên</MudTh>
+                    <MudTh>Chức vụ</MudTh>
+                    <MudTh>Thao tác</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Mã NV">@context.EmployeeCode</MudTd>
+                    <MudTd DataLabel="Họ tên">@context.FullName</MudTd>
+                    <MudTd DataLabel="Chức vụ">@context.Title</MudTd>
+                    <MudTd DataLabel="Thao tác">
+                        <MudButton Variant="Variant.Text" Color="Color.Info" Size="Size.Small" OnClick="@(() => OpenMoveUserDialog(context))">Di chuyển</MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _isViewUsersDialogOpen = false)">Đóng</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<!-- Dialog di chuyển user sang phòng ban khác -->
+<MudDialog @bind-Visible="_isMoveUserDialogOpen" Options="@(new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true })">
+    <DialogContent>
+        <MudText>Di chuyển nhân viên <strong>@_selectedUser?.FullName</strong> sang phòng ban khác:</MudText>
+        <MudSelect T="int?" Label="Chọn phòng ban mới" @bind-Value="_moveToDepartmentId" Variant="Variant.Outlined" Margin="Margin.Dense">
+            <MudSelectItem T="int?" Value="@(null)">-- Chọn phòng ban --</MudSelectItem>
+            @if (_departments != null)
+            {
+                @foreach (var dept in _departments.Where(d => d.Id != _selectedUser?.DepartmentId))
+                {
+                    <MudSelectItem T="int?" Value="@dept.Id">@dept.Name</MudSelectItem>
+                }
+            }
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _isMoveUserDialogOpen = false)">Hủy</MudButton>
+        <MudButton Color="Color.Primary" OnClick="MoveUserAsync">Xác nhận</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<KpiConfirmDialog @bind-Visible="_deleteConfirmOpen"
+                  Title="Xác nhận xóa phòng ban"
+                  Message="@_deleteConfirmMessage"
+                  Detail="Hành động này không thể hoàn tác."
+                  ConfirmText="Xóa phòng ban"
+                  ConfirmColor="Color.Error"
+                  Icon="@Icons.Material.Filled.DeleteForever"
+                  IconColor="Color.Error"
+                  OnConfirm="ExecuteDeleteDepartment" />
+
+@code {
+    private List<DepartmentDto>? _departments;
+    private bool _loading = true;
+
+    // Form state
+    private bool _showForm;
+    private int? _editingDeptId;
+    private string _formName = "";
+    private int? _formParentId;
+
+    // View users state
+    private bool _isViewUsersDialogOpen;
+    private List<UserDto>? _deptUsers;
+    private string _selectedDeptName = "";
+    private int _selectedDeptId;
+
+    private bool _deleteConfirmOpen;
+    private DepartmentDto? _deptToDelete;
+    private string _deleteConfirmMessage = "";
+
+    // Move user state
+    private bool _isMoveUserDialogOpen;
+    private UserDto? _selectedUser;
+    private int? _moveToDepartmentId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _loading = true;
+        _departments = await UserApiService.GetDepartmentsAsync();
+        _loading = false;
+    }
+
+    private void ShowAddForm()
+    {
+        _editingDeptId = null;
+        _formName = "";
+        _formParentId = null;
+        _showForm = true;
+    }
+
+    private void ShowEditForm(DepartmentDto dept)
+    {
+        _editingDeptId = dept.Id;
+        _formName = dept.Name;
+        _formParentId = dept.ParentId;
+        _showForm = true;
+    }
+
+    private void CancelForm()
+    {
+        _showForm = false;
+        _editingDeptId = null;
+    }
+
+    private async Task SaveDepartmentAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_formName))
+        {
+            Snackbar.Add("Vui lòng nhập tên phòng ban", Severity.Warning);
+            return;
+        }
+
+        if (_editingDeptId is null)
+        {
+            var request = new CreateDepartmentRequest
+            {
+                Name = _formName,
+                ParentId = _formParentId
+            };
+
+            var result = await UserApiService.CreateDepartmentAsync(request);
+            if (result.IsSuccess)
+            {
+                Snackbar.Add($"Đã thêm phòng ban '{_formName}'", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Thêm thất bại", Severity.Error);
+                return;
+            }
+        }
+        else
+        {
+            var request = new UpdateDepartmentRequest
+            {
+                Name = _formName,
+                ParentId = _formParentId
+            };
+
+            var result = await UserApiService.UpdateDepartmentAsync(_editingDeptId.Value, request);
+            if (result.IsSuccess)
+            {
+                Snackbar.Add($"Đã cập nhật phòng ban '{_formName}'", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add(result.ErrorMessage ?? "Cập nhật thất bại", Severity.Error);
+                return;
+            }
+        }
+
+        _showForm = false;
+        await LoadDataAsync();
+    }
+
+    private void PrepareDeleteDepartment(DepartmentDto dept)
+    {
+        _deptToDelete = dept;
+        _deleteConfirmMessage = $"Bạn có chắc muốn xóa phòng ban '{dept.Name}'?";
+        _deleteConfirmOpen = true;
+    }
+
+    private async Task ExecuteDeleteDepartment()
+    {
+        if (_deptToDelete is null)
+            return;
+
+        var result = await UserApiService.DeleteDepartmentAsync(_deptToDelete.Id);
+        if (result.IsSuccess)
+        {
+            Snackbar.Add($"Đã xóa phòng ban '{_deptToDelete.Name}'", Severity.Success);
+            _deptToDelete = null;
+            await LoadDataAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Xóa thất bại", Severity.Error);
+        }
+    }
+
+    private async Task ViewUsers(DepartmentDto dept)
+    {
+        _selectedDeptId = dept.Id;
+        _selectedDeptName = dept.Name;
+        _isViewUsersDialogOpen = true;
+
+        // Lấy danh sách users trong phòng ban này
+        var allUsers = await UserApiService.GetUsersAsync();
+        _deptUsers = allUsers?.Where(u => u.DepartmentId == dept.Id).ToList();
+    }
+
+    private void OpenMoveUserDialog(UserDto user)
+    {
+        _selectedUser = user;
+        _moveToDepartmentId = null;
+        _isMoveUserDialogOpen = true;
+    }
+
+    private async Task MoveUserAsync()
+    {
+        if (_selectedUser == null || !_moveToDepartmentId.HasValue)
+        {
+            Snackbar.Add("Vui lòng chọn phòng ban mới", Severity.Warning);
+            return;
+        }
+
+        var request = new UpdateUserRequest
+        {
+            DepartmentId = _moveToDepartmentId
+        };
+
+        var result = await UserApiService.UpdateUserAsync(_selectedUser.Id, request);
+        if (result.IsSuccess)
+        {
+            Snackbar.Add($"Đã di chuyển {_selectedUser.FullName} sang phòng ban mới", Severity.Success);
+            _isMoveUserDialogOpen = false;
+
+            // Refresh danh sách users trong phòng ban
+            await ViewUsers(new DepartmentDto { Id = _selectedDeptId, Name = _selectedDeptName });
+        }
+        else
+        {
+            Snackbar.Add(result.ErrorMessage ?? "Di chuyển thất bại", Severity.Error);
+        }
+    }
+}

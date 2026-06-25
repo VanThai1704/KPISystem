@@ -1,0 +1,376 @@
+@page "/hr/employees"
+@using System.Security.Claims
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@attribute [Authorize(Roles = $"{RoleConstants.HR},{RoleConstants.Admin}")]
+@inject IHrAssignmentApiService HrAssignmentService
+@inject IUserApiService UserApiService
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Danh sách nhân viên</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Nhân sự (HR)", Href = "/hr/employees" },
+        new() { Text = "Danh sách nhân viên", Disabled = true }
+    })" />
+    <KpiPageHeader Title="Danh sách nhân viên"
+                   Icon="@Icons.Material.Filled.Groups"
+                   Subtitle="Phân công HR phụ trách. QLTT/QLCC nhân viên: menu Phân công NV." />
+
+    @if (isLoading)
+    {
+        <KpiLoadingPanel />
+    }
+    else
+    {
+        <KpiFilterPanel>
+            <MudGrid>
+            <MudItem xs="12" sm="6" md="@(IsAdmin ? 4 : 6)">
+                <MudSelect T="string" Label="Phạm vi" Value="scope" ValueChanged="OnScopeChanged" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem Value="@("all")">Tất cả nhân viên</MudSelectItem>
+                    <MudSelectItem Value="@("mine")">Nhân viên tôi phụ trách</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            @if (IsAdmin)
+            {
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="string" Label="HR phụ trách" Value="hrFilter" ValueChanged="OnHrFilterChanged" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem Value="@("all")">Tất cả</MudSelectItem>
+                        <MudSelectItem Value="@("assigned")">Đã phân công HR</MudSelectItem>
+                        <MudSelectItem Value="@("unassigned")">Chưa có HR</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+            }
+            <MudItem xs="12" sm="6" md="@(IsAdmin ? 4 : 6)">
+                <MudSelect T="string" Label="Phòng ban" Value="departmentFilter" ValueChanged="OnDepartmentFilterChanged" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    <MudSelectItem Value="@((string?)null)">Tất cả phòng ban</MudSelectItem>
+                    @foreach (var dept in departments)
+                    {
+                        <MudSelectItem Value="@dept.Name">@dept.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="@(IsAdmin ? 4 : 6)">
+                <MudTextField @bind-Value="searchString" Label="Tìm kiếm" Placeholder="Mã NV / họ tên / phòng ban" Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" Class="d-flex align-center gap-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadData" StartIcon="@Icons.Material.Filled.Refresh">Tải lại</MudButton>
+                @if (HasActiveFilters)
+                {
+                    <MudButton Variant="Variant.Outlined" OnClick="ClearFilters" StartIcon="@Icons.Material.Filled.FilterAltOff">Xóa bộ lọc</MudButton>
+                }
+            </MudItem>
+            </MudGrid>
+        </KpiFilterPanel>
+
+        <KpiContentCard Title="Phân công HR">
+            @{
+                var filteredList = FilteredEmployees.ToList();
+            }
+            <MudTable T="HrEmployeeAssignmentDto" Items="@filteredList" Hover="true" Striped="true" Breakpoint="Breakpoint.Sm" Dense="false" Elevation="0">
+                <ToolBarContent>
+                    <MudText Typo="Typo.body2">
+                        <MudIcon Icon="@Icons.Material.Filled.Groups" Size="Size.Small" Class="mr-1" />
+                        <b>@filteredList.Count</b> nhân viên
+                        @if (filteredList.Count(e => !e.HrUserId.HasValue) is var unassigned && unassigned > 0)
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Inline="true"> · @unassigned chưa có HR</MudText>
+                        }
+                    </MudText>
+                </ToolBarContent>
+                <HeaderContent>
+                    <MudTh>Mã NV</MudTh>
+                    <MudTh>Họ tên</MudTh>
+                    <MudTh>Phòng ban</MudTh>
+                    <MudTh>QL trực tiếp</MudTh>
+                    <MudTh>HR phụ trách</MudTh>
+                    <MudTh>Trạng thái</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="emp">
+                    <MudTd DataLabel="Mã NV">
+                        <KpiEmployeeCode Code="@emp.EmployeeCode" />
+                    </MudTd>
+                    <MudTd DataLabel="Họ tên">
+                        <MudText Typo="Typo.body2" Style="font-weight: 600;">@emp.EmployeeName</MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Phòng ban"><KpiOptionalText Value="@emp.DepartmentName" /></MudTd>
+                    <MudTd DataLabel="QL trực tiếp"><KpiOptionalText Value="@emp.DirectManagerName" /></MudTd>
+                    <MudTd DataLabel="HR phụ trách">
+                        @if (CanEditHr(emp))
+                        {
+                            <MudSelect T="int?" Value="emp.HrUserId"
+                                       ValueChanged="async (int? v) => await AssignHr(emp.EmployeeId, v)"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense"
+                                       FullWidth="true" Dense="true"
+                                       Placeholder="Chọn HR phụ trách"
+                                       AnchorOrigin="Origin.BottomCenter">
+                                <MudSelectItem T="int?" Value="@((int?)null)">— Chưa phân công —</MudSelectItem>
+                                @if (IsAdmin)
+                                {
+                                    @foreach (var hr in hrUsers)
+                                    {
+                                        <MudSelectItem T="int?" Value="@hr.Id">@FormatHrName(hr)</MudSelectItem>
+                                    }
+                                }
+                                else if (_currentUserId.HasValue)
+                                {
+                                    <MudSelectItem T="int?" Value="@_currentUserId">@_currentUserDisplayName</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        else if (emp.HrUserId.HasValue)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined"
+                                     Icon="@Icons.Material.Filled.VerifiedUser">
+                                @(string.IsNullOrWhiteSpace(emp.HrName) ? "Đã phân công" : emp.HrName)
+                            </MudChip>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Chưa phân công</MudText>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Trạng thái">
+                        @if (emp.HrUserId.HasValue)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Filled">Đã phân công HR</MudChip>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled">Chưa có HR</MudChip>
+                        }
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="my-4">
+                        Không có nhân viên phù hợp bộ lọc hiện tại.
+                    </MudAlert>
+                </NoRecordsContent>
+                <PagerContent><MudTablePager PageSizeOptions="new int[] { 10, 25, 50 }" /></PagerContent>
+            </MudTable>
+        </KpiContentCard>
+    }
+</KpiPageShell>
+
+@code {
+    private bool IsAdmin;
+    private bool _isHr;
+    private int? _currentUserId;
+    private string _currentUserDisplayName = "Tôi (HR)";
+    private string _currentUserFullName = "";
+    private string? _currentUserEmployeeCode;
+    private bool isLoading = true;
+    private string scope = "all";
+    private string searchString = "";
+    private string hrFilter = "all";
+    private string? departmentFilter;
+
+    private List<HrEmployeeAssignmentDto> employees = new();
+    private List<HrUserOptionDto> hrUsers = new();
+    private List<DepartmentDto> departments = new();
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(searchString)
+        || !string.IsNullOrWhiteSpace(departmentFilter)
+        || scope != "all"
+        || (IsAdmin && hrFilter != "all");
+
+    private IEnumerable<HrEmployeeAssignmentDto> FilteredEmployees
+    {
+        get
+        {
+            var q = employees.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(departmentFilter))
+                q = q.Where(x => string.Equals(x.DepartmentName, departmentFilter, StringComparison.OrdinalIgnoreCase));
+
+            if (IsAdmin)
+            {
+                q = hrFilter switch
+                {
+                    "assigned" => q.Where(x => x.HrUserId.HasValue),
+                    "unassigned" => q.Where(x => !x.HrUserId.HasValue),
+                    _ => q
+                };
+            }
+
+            if (!string.IsNullOrWhiteSpace(searchString))
+            {
+                q = q.Where(x =>
+                    (x.EmployeeCode ?? "").Contains(searchString, StringComparison.OrdinalIgnoreCase)
+                    || (x.EmployeeName ?? "").Contains(searchString, StringComparison.OrdinalIgnoreCase)
+                    || (x.DepartmentName ?? "").Contains(searchString, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return q;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var roles = KpiUserRoles.From(authState.User);
+        IsAdmin = roles.IsAdmin;
+        _isHr = roles.IsHR;
+        _currentUserId = roles.UserId;
+
+        _currentUserFullName = authState.User.FindFirst("full_name")?.Value ?? "";
+        _currentUserEmployeeCode = authState.User.FindFirst("employee_code")?.Value;
+        _currentUserDisplayName = UserDisplayHelper.FormatFromClaims(authState.User);
+        if (string.IsNullOrWhiteSpace(_currentUserDisplayName) || _currentUserDisplayName == "—")
+            _currentUserDisplayName = "Tôi (HR)";
+        if (_isHr && !IsAdmin)
+            scope = "mine";
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        var warnings = new List<string>();
+
+        try
+        {
+            List<HrEmployeeAssignmentDto>? empResult = null;
+            List<DepartmentDto>? deptResult = null;
+            List<HrUserOptionDto>? hrResult = null;
+
+            var loaders = new List<Func<Task>>
+            {
+                async () => empResult = await KpiPageLoadHelper.TryLoadAsync(
+                    "danh sách nhân viên",
+                    () => HrAssignmentService.GetEmployeesAsync(scope),
+                    warnings),
+                async () => deptResult = await KpiPageLoadHelper.TryLoadAsync(
+                    "phòng ban",
+                    () => UserApiService.GetDepartmentsAsync(),
+                    warnings)
+            };
+
+            if (IsAdmin)
+            {
+                loaders.Add(async () => hrResult = await KpiPageLoadHelper.TryLoadAsync(
+                    "danh sách HR",
+                    () => HrAssignmentService.GetHrUsersAsync(),
+                    warnings));
+            }
+
+            await KpiPageLoadHelper.RunParallelLoadsAsync(loaders.ToArray());
+
+            employees = empResult ?? new();
+            departments = deptResult ?? new();
+            if (!departments.Any() && employees.Any())
+                departments = KpiPageLoadHelper.BuildDepartmentsFromNames(
+                    employees.Select(e => e.DepartmentName),
+                    excludeDash: true);
+
+            if (IsAdmin)
+                hrUsers = hrResult ?? new();
+            else if (_isHr && _currentUserId.HasValue)
+            {
+                hrUsers = new List<HrUserOptionDto>
+                {
+                    new()
+                    {
+                        Id = _currentUserId.Value,
+                        FullName = _currentUserFullName,
+                        EmployeeCode = _currentUserEmployeeCode
+                    }
+                };
+            }
+
+            KpiPageLoadHelper.ShowWarnings(Snackbar, warnings);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnScopeChanged(string value)
+    {
+        scope = value;
+        await LoadData();
+    }
+
+    private void OnHrFilterChanged(string value)
+    {
+        hrFilter = value;
+        StateHasChanged();
+    }
+
+    private void OnDepartmentFilterChanged(string? value)
+    {
+        departmentFilter = value;
+        StateHasChanged();
+    }
+
+    private async Task ClearFilters()
+    {
+        searchString = "";
+        departmentFilter = null;
+        hrFilter = "all";
+        scope = IsAdmin ? "all" : "mine";
+        await LoadData();
+    }
+
+    private bool CanEditHr(HrEmployeeAssignmentDto row)
+    {
+        if (IsAdmin)
+            return true;
+
+        return _isHr && !row.HrUserId.HasValue;
+    }
+
+    private static string FormatHrName(HrUserOptionDto hr) =>
+        UserDisplayHelper.FormatPersonName(hr);
+
+    private async Task AssignHr(int employeeId, int? hrUserId)
+    {
+        if (!IsAdmin && hrUserId.HasValue && hrUserId != _currentUserId)
+        {
+            Snackbar.Add("HR chỉ được nhận phụ trách cho chính mình.", Severity.Warning);
+            return;
+        }
+
+        var (ok, err) = await HrAssignmentService.AssignEmployeeAsync(new HrAssignEmployeeRequest
+        {
+            EmployeeId = employeeId,
+            HrUserId = hrUserId
+        });
+
+        if (!ok)
+        {
+            Snackbar.Add(err ?? "Thao tác thất bại", Severity.Error);
+            await LoadData();
+            return;
+        }
+
+        var hrName = hrUserId.HasValue
+            ? hrUsers.FirstOrDefault(h => h.Id == hrUserId.Value) is { } hr
+                ? FormatHrName(hr)
+                : _currentUserDisplayName
+            : null;
+
+        UpdateEmployeeRow(employeeId, hrUserId, hrName);
+        Snackbar.Add(hrUserId.HasValue ? "Phân công HR thành công." : "Đã huỷ phân công HR.", Severity.Success);
+    }
+
+    private void UpdateEmployeeRow(int employeeId, int? hrUserId, string? hrName)
+    {
+        var row = employees.FirstOrDefault(e => e.EmployeeId == employeeId);
+        if (row == null)
+            return;
+
+        row.HrUserId = hrUserId;
+        row.HrName = hrName;
+    }
+
+}

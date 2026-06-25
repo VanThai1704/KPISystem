@@ -1,0 +1,119 @@
+@page "/myEval"
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IEvaluationApiService EvaluationService
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@attribute [Authorize]
+
+<PageTitle>Phiếu của tôi</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Phiếu của tôi", Disabled = true }
+    })" />
+    <KpiPageHeader Title="Phiếu đánh giá của tôi"
+                   Icon="@Icons.Material.Filled.PersonOutline"
+                   Subtitle="Các phiếu KPI do tài khoản của bạn tạo (mọi kỳ, mọi trạng thái).">
+        <Actions>
+            @if (_canCreateEvaluation)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Inherit" Class="kpi-header-btn"
+                           StartIcon="@Icons.Material.Filled.NoteAdd" Href="/kpievaluation">
+                    @EvaluationFormLabels.CreateName
+                </MudButton>
+            }
+        </Actions>
+    </KpiPageHeader>
+
+    @if (isLoading)
+    {
+        <KpiLoadingPanel />
+    }
+    else
+    {
+        <KpiContentCard>
+            @if (!list.Any())
+            {
+                <MudStack Spacing="2">
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                        Bạn chưa có phiếu đánh giá nào.
+                    </MudAlert>
+                    @if (_canCreateEvaluation)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/kpievaluation"
+                                   StartIcon="@Icons.Material.Filled.NoteAdd">
+                            @EvaluationFormLabels.CreateName
+                        </MudButton>
+                    }
+                </MudStack>
+            }
+            else
+            {
+                <MudTable T="EvaluationListDto" Items="list" Hover="true" Striped="true" Breakpoint="Breakpoint.Sm" Dense="true" Elevation="0">
+                    <HeaderContent>
+                        <MudTh>Mẫu đánh giá</MudTh>
+                        <MudTh>Kỳ đánh giá</MudTh>
+                        <MudTh>Bước hiện tại</MudTh>
+                        <MudTh>Trạng thái</MudTh>
+                        <MudTh>Điểm</MudTh>
+                        <MudTh Style="width:100px;"></MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="row">
+                        <MudTd DataLabel="Mẫu đánh giá">@row.TemplateName</MudTd>
+                        <MudTd DataLabel="Kỳ">@row.PeriodName</MudTd>
+                        <MudTd DataLabel="Bước">@(string.IsNullOrWhiteSpace(row.PendingStepName) ? StepHint(row) : row.PendingStepName)</MudTd>
+                        <MudTd DataLabel="Trạng thái">
+                            <KpiStatusChip Item="row" />
+                        </MudTd>
+                        <MudTd DataLabel="Điểm">@(row.TotalScore?.ToString("0.00") ?? "—")</MudTd>
+                        <MudTd DataLabel="">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="() => GoToDetails(row.Id)">
+                                @(row.Status == EvaluationStatusConstants.Draft ? "Sửa" : "Xem")
+                            </MudButton>
+                        </MudTd>
+                    </RowTemplate>
+                    <PagerContent><MudTablePager /></PagerContent>
+                </MudTable>
+            }
+        </KpiContentCard>
+    }
+</KpiPageShell>
+
+@code {
+    private List<EvaluationListDto> list = new();
+    private bool isLoading = true;
+    private bool _canCreateEvaluation;
+
+    private static string StepHint(EvaluationListDto dto)
+    {
+        if (dto.Status == EvaluationStatusConstants.Completed) return "—";
+        return EvaluationDisplayHelper.StepLabel(dto.NextAssigneeRole);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            _canCreateEvaluation = KpiUserRoles.From(authState.User).CanCreateEvaluation;
+
+            list = await EvaluationService.GetMyCreatedEvaluationsAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Lỗi khi tải dữ liệu: " + ex.Message, Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void GoToDetails(int id) => NavigationManager.NavigateTo($"/kpievaluation/{id}");
+}

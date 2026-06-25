@@ -1,0 +1,309 @@
+@page "/kpievaluation"
+@page "/kpievaluation/create"
+@* Một trang tạo phiếu: chọn kỳ + mẫu (NV, QL cấp trung, …) theo vai trò JWT *@
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IEvaluationApiService EvaluationService
+@inject IHrAssignmentApiService HrAssignmentService
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@attribute [Authorize(Roles = $"{RoleConstants.Employee},{RoleConstants.MiddleManager},{RoleConstants.SeniorManager}")]
+
+<PageTitle>@EvaluationFormLabels.CreateName</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Phiếu của tôi", Href = "/myEval" },
+        new() { Text = EvaluationFormLabels.CreateName, Disabled = true }
+    })" />
+    <KpiPageHeader Title="@EvaluationFormLabels.CreateName"
+                   Icon="@Icons.Material.Filled.NoteAdd"
+                   Subtitle="@EvaluationFormLabels.CreateSubtitle">
+        <Actions>
+            <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Class="kpi-header-btn"
+                       StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="BackToList">
+                Quay lại
+            </MudButton>
+        </Actions>
+    </KpiPageHeader>
+
+    @if (isLoading)
+    {
+        <KpiLoadingPanel />
+    }
+    else if (!_hasOpenPeriods && string.IsNullOrEmpty(periodTypeFilter))
+    {
+        <KpiContentCard>
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                Không có kỳ đánh giá nào đang mở. Liên hệ Admin: kỳ cần <strong>IsActive = 1</strong>, <strong>PeriodType</strong> là
+                <code>monthly</code> / <code>quarterly</code> / <code>yearly</code>, và ngày hiện tại nằm trong <strong>StartDate–EndDate</strong>.
+            </MudAlert>
+        </KpiContentCard>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(_approverWarning))
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-3" Variant="Variant.Outlined">@_approverWarning</MudAlert>
+        }
+        @if (_isMiddleManagerTemplate)
+        {
+            <MudAlert Severity="Severity.Info" Class="mb-3" Variant="Variant.Outlined" Dense="true"
+                      Icon="@Icons.Material.Filled.AccountTree">
+                Quy trình: <strong>NS tự đánh giá</strong> (kê khai + chấm cột NS) → <strong>QLTT đánh giá</strong> → <strong>QLCC phê duyệt</strong>.
+                Sau khi tạo phiếu, hãy điền phần kê khai và NS tự đánh giá, rồi bấm <strong>Nộp phiếu</strong>.
+            </MudAlert>
+        }
+
+        <KpiContentCard Title="Thông tin phiếu">
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="string" Label="Loại kỳ" Value="periodTypeFilter" ValueChanged="OnPeriodTypeChanged" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem Value="@("")">Tất cả loại kỳ</MudSelectItem>
+                        <MudSelectItem Value="@("quarterly")">Theo quý</MudSelectItem>
+                        <MudSelectItem Value="@("monthly")">Theo tháng</MudSelectItem>
+                        <MudSelectItem Value="@("yearly")">Theo năm</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    @if (!periods.Any())
+                    {
+                        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-2">
+                            Không có kỳ <strong>@PeriodTypeLabel(periodTypeFilter)</strong> đang mở (trong khoảng ngày hiện tại).
+                            Thử <strong>Tất cả loại kỳ</strong> hoặc nhờ Admin bật kỳ (<code>IsActive=1</code>, đúng <code>PeriodType</code>, ngày hiệu lực).
+                        </MudAlert>
+                    }
+                    <MudSelect T="int" Label="Kỳ đánh giá" @bind-Value="selectedPeriodId"
+                               ToStringFunc="FormatPeriodLabel" Variant="Variant.Outlined" Margin="Margin.Dense"
+                               Disabled="@(!periods.Any())">
+                        <MudSelectItem Value="0" Disabled="true">-- Chọn kỳ đánh giá --</MudSelectItem>
+                        @foreach (var period in periods)
+                        {
+                            <MudSelectItem Value="@period.Id">@period.Name (@period.PeriodType)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    @if (!templates.Any())
+                    {
+                        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mb-2">
+                            Không có mẫu phiếu nào cho vai trò của bạn. Liên hệ Admin nếu cần thêm biểu mẫu.
+                        </MudAlert>
+                    }
+                    else if (templates.Count == 1)
+                    {
+                        <KpiInfoField Label="Mẫu đánh giá">
+                            <MudText Typo="Typo.body1">@templates[0].Name</MudText>
+                        </KpiInfoField>
+                    }
+                    else
+                    {
+                        <MudSelect T="int" Label="Mẫu đánh giá" Value="selectedTemplateId" ValueChanged="OnTemplateChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            <MudSelectItem Value="0" Disabled="true">-- Chọn mẫu đánh giá --</MudSelectItem>
+                            @foreach (var template in templates)
+                            {
+                                <MudSelectItem Value="@template.Id">@template.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
+                </MudItem>
+            </MudGrid>
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" FullWidth="true" Size="Size.Large"
+                       OnClick="SubmitCreateEvaluation" Disabled="@(selectedPeriodId == 0 || selectedTemplateId == 0 || isSubmitting || _hasApproverGap)">
+                @if (isSubmitting)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                    <MudText Class="ms-2">Đang tạo...</MudText>
+                }
+                else
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.NoteAdd" Class="mr-2" />
+                    <MudText>Tạo phiếu</MudText>
+                }
+            </MudButton>
+        </KpiContentCard>
+    }
+</KpiPageShell>
+
+@code {
+    private List<EvaluationPeriodDto> periods = new();
+    private List<FormTemplateDto> templates = new();
+    private bool _hasOpenPeriods;
+    private string periodTypeFilter = "";
+    private int selectedPeriodId;
+    private int selectedTemplateId;
+    private bool isLoading = true;
+    private bool isSubmitting;
+    private bool _hasApproverGap;
+    private bool _isMiddleManagerTemplate;
+    private string? _approverWarning;
+    private KpiUserRoles _roles = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            _roles = KpiUserRoles.From(authState.User);
+
+            List<FormTemplateDto>? templatesResult = null;
+            await KpiPageLoadHelper.RunParallelLoadsAsync(
+                ReloadPeriodsAsync,
+                async () => templatesResult = await EvaluationService.GetTemplatesAsync());
+            templates = templatesResult ?? new();
+
+            if (templates.Count == 1)
+                selectedTemplateId = templates[0].Id;
+
+            await RefreshApproverStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Lỗi khi tải dữ liệu: " + ex.Message, Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void BackToList() => NavigationManager.NavigateTo("/myEval");
+
+    private async Task OnPeriodTypeChanged(string value)
+    {
+        periodTypeFilter = value;
+        selectedPeriodId = 0;
+        await ReloadPeriodsAsync();
+    }
+
+    private async Task ReloadPeriodsAsync()
+    {
+        periods = string.IsNullOrEmpty(periodTypeFilter)
+            ? await EvaluationService.GetPeriodsAsync()
+            : await EvaluationService.GetPeriodsAsync(periodTypeFilter);
+
+        if (string.IsNullOrEmpty(periodTypeFilter))
+            _hasOpenPeriods = periods.Any();
+        else if (selectedPeriodId != 0 && periods.All(p => p.Id != selectedPeriodId))
+            selectedPeriodId = 0;
+
+        if (periods.Count == 1)
+            selectedPeriodId = periods[0].Id;
+    }
+
+    private string FormatPeriodLabel(int periodId)
+    {
+        if (periodId == 0)
+            return "-- Chọn kỳ đánh giá --";
+
+        var period = periods.FirstOrDefault(p => p.Id == periodId);
+        return period == null ? periodId.ToString() : $"{period.Name} ({period.PeriodType})";
+    }
+
+    private static string PeriodTypeLabel(string? type) => type switch
+    {
+        "monthly" => "theo tháng",
+        "yearly" => "theo năm",
+        "quarterly" => "theo quý",
+        _ => "đã chọn"
+    };
+
+    private async Task OnTemplateChangedAsync(int value)
+    {
+        selectedTemplateId = value;
+        await RefreshApproverStatusAsync();
+        StateHasChanged();
+    }
+
+    private async Task SubmitCreateEvaluation()
+    {
+        isSubmitting = true;
+        try
+        {
+            var dto = new CreateEvaluationDto
+            {
+                PeriodId = selectedPeriodId,
+                TemplateId = selectedTemplateId
+            };
+
+            var (newEvaluation, errorMessage) = await EvaluationService.CreateEvaluationAsync(dto);
+            if (newEvaluation != null)
+            {
+                Snackbar.Add("Tạo phiếu thành công", Severity.Success);
+                NavigationManager.NavigateTo($"/kpievaluation/{newEvaluation.Id}");
+            }
+            else
+            {
+                Snackbar.Add(errorMessage ?? "Tạo phiếu thất bại. Có thể phiếu đã tồn tại hoặc kỳ đánh giá không hợp lệ.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Tạo phiếu thất bại: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private async Task RefreshApproverStatusAsync()
+    {
+        _hasApproverGap = false;
+        _approverWarning = null;
+
+        var tmpl = selectedTemplateId != 0 ? templates.FirstOrDefault(t => t.Id == selectedTemplateId) : null;
+        _isMiddleManagerTemplate = string.Equals(tmpl?.TargetRole, RoleConstants.MiddleManager, StringComparison.OrdinalIgnoreCase);
+        var isSeniorManagerTemplate = string.Equals(tmpl?.TargetRole, RoleConstants.SeniorManager, StringComparison.OrdinalIgnoreCase);
+
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.IsInRole(RoleConstants.Admin))
+            return;
+
+        var myHr = await HrAssignmentService.GetMyHrAsync();
+        var missing = new List<string>();
+
+        var needQltt = tmpl?.RequiresDirectMgr ?? true;
+        var needHr = tmpl?.RequiresHr ?? false;
+        var needQlcc = tmpl?.RequiresSeniorMgr ?? false;
+
+        if (myHr == null)
+        {
+            if (needQltt) missing.Add("QLTT");
+            if (needHr) missing.Add("HR phụ trách");
+            if (needQlcc) missing.Add("QLCC");
+        }
+        else
+        {
+            if (needQltt && (string.IsNullOrWhiteSpace(myHr.DirectManagerName) || myHr.DirectManagerName == "-"))
+                missing.Add("QLTT");
+
+            if (needHr && (string.IsNullOrWhiteSpace(myHr.HrName) || myHr.HrName == "-"))
+                missing.Add("HR phụ trách");
+
+            if (needQlcc && (string.IsNullOrWhiteSpace(myHr.SeniorManagerName) || myHr.SeniorManagerName == "-"))
+                missing.Add("QLCC");
+        }
+
+        missing = missing.Distinct().ToList();
+
+        if (missing.Count > 0)
+        {
+            _hasApproverGap = true;
+            var hint = isSeniorManagerTemplate
+                ? " Admin: Quản trị → Phân công QL cấp cao (QLTT + QLCC)."
+                : _isMiddleManagerTemplate
+                    ? " Admin: Quản trị → Phân công QL cấp trung (QLTT + QLCC)."
+                    : missing.Contains("QLCC")
+                        ? " Admin: Phân công NV (QLTT/QLCC) và HR phụ trách (menu Nhân sự)."
+                        : " Vui lòng liên hệ Admin phân công QLTT và HR phụ trách trước khi tạo phiếu.";
+            _approverWarning = $"Chưa đủ phân công: {string.Join(", ", missing)}.{hint} Nếu Admin vừa phân công, hãy tải lại trang (F5).";
+        }
+    }
+}

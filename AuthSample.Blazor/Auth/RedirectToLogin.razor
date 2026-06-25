@@ -1,0 +1,23 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (authState.User.Identity?.IsAuthenticated == true)
+            {
+                // Đã đăng nhập nhưng không đủ quyền (role)
+                NavigationManager.NavigateTo("/access-denied");
+            }
+            else
+            {
+                // Chưa đăng nhập
+                NavigationManager.NavigateTo("/login");
+            }
+        }
+    }
+}

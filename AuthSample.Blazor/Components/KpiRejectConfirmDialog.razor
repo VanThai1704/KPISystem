@@ -1,0 +1,86 @@
+@inject ISnackbar Snackbar
+
+<MudDialog @bind-Visible="Visible" Options="_dialogOptions">
+    <TitleContent>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.Undo" Color="Color.Error" />
+            <MudText Typo="Typo.h6">Trả về phiếu đánh giá</MudText>
+        </MudStack>
+    </TitleContent>
+    <DialogContent>
+        <MudText Class="mb-2">Bạn có chắc muốn trả phiếu về bước trước để người xử lý chỉnh sửa lại?</MudText>
+        <MudText Typo="Typo.body2" Class="kpi-dialog-detail mb-3">
+            Phiếu sẽ quay lại bước trước. Bước hiện tại được ghi nhận là「Trả về」trong lịch sử kèm lý do bên dưới.
+        </MudText>
+        <MudTextField @bind-Value="_reason"
+                      Label="Lý do trả về"
+                      Placeholder="Nhập lý do trả về (bắt buộc)"
+                      Variant="Variant.Outlined"
+                      Lines="3"
+                      Required="true"
+                      Immediate="true"
+                      Counter="500"
+                      MaxLength="500" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel">Hủy</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="ConfirmAsync" Disabled="_busy">
+            @if (_busy)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            Trả về
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly DialogOptions _dialogOptions = new()
+    {
+        MaxWidth = MaxWidth.Small,
+        FullWidth = true,
+        CloseOnEscapeKey = true
+    };
+
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public EventCallback<bool> VisibleChanged { get; set; }
+    [Parameter] public EventCallback<string> OnConfirm { get; set; }
+
+    private string _reason = "";
+    private bool _busy;
+
+    protected override void OnParametersSet()
+    {
+        if (!Visible)
+            _reason = "";
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_reason))
+        {
+            Snackbar.Add("Vui lòng nhập lý do trả về.", Severity.Warning);
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await OnConfirm.InvokeAsync(_reason.Trim());
+            await SetVisibleAsync(false);
+            _reason = "";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task Cancel() => await SetVisibleAsync(false);
+
+    private async Task SetVisibleAsync(bool value)
+    {
+        Visible = value;
+        await VisibleChanged.InvokeAsync(value);
+    }
+}

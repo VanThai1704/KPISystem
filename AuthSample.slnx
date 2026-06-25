@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="AuthSample.Api/AuthSample.Api.csproj" />
+  <Project Path="AuthSample.Blazor/AuthSample.Blazor.csproj" />
+</Solution>

@@ -1,0 +1,509 @@
+@page "/admin/templates"
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@attribute [Authorize(Roles = RoleConstants.Admin)]
+@inject IEvaluationApiService EvaluationService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>Quản lý biểu mẫu đánh giá</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Quản trị hệ thống", Disabled = true },
+        new() { Text = "Biểu mẫu đánh giá", Disabled = true }
+    })" />
+
+    <div class="d-flex align-center justify-space-between mb-4">
+        <KpiPageHeader Title="Quản lý biểu mẫu"
+                       Icon="@Icons.Material.Filled.Description"
+                       Subtitle="Quản lý danh sách các biểu mẫu đánh giá KPI, thiết lập các mục đánh giá và tiêu chí riêng cho từng đối tượng." />
+        <div class="d-flex gap-2">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Secondary"
+                       StartIcon="@Icons.Material.Filled.UploadFile"
+                       OnClick="@(() => _importDialogOpen = true)"
+                       Class="rounded-lg">
+                Import từ Excel
+            </MudButton>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="CreateNewTemplate"
+                       Class="rounded-lg">
+                Thêm biểu mẫu
+            </MudButton>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <KpiLoadingPanel />
+    }
+    else
+    {
+        <MudTable Items="@_templates" Hover="true" Striped="true" Elevation="1" Class="rounded-lg">
+            <HeaderContent>
+                <MudTh>Tên biểu mẫu</MudTh>
+                <MudTh>Đối tượng áp dụng</MudTh>
+                <MudTh>Quy trình áp dụng</MudTh>
+                <MudTh Style="text-align:center">Yêu cầu QLTT</MudTh>
+                <MudTh Style="text-align:center">Yêu cầu HR</MudTh>
+                <MudTh Style="text-align:center">Yêu cầu QLCC</MudTh>
+                <MudTh Style="text-align:center">Trạng thái</MudTh>
+                <MudTh Style="text-align:right">Thao tác</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Tên biểu mẫu">
+                    <MudText Typo="Typo.body1" Class="font-weight-bold">@context.Name</MudText>
+                </MudTd>
+                <MudTd DataLabel="Đối tượng">
+                    @FormatTargetRole(context.TargetRole)
+                </MudTd>
+                <MudTd DataLabel="Quy trình">
+                    @(context.WorkflowName ?? "—")
+                </MudTd>
+                <MudTd DataLabel="QLTT" Style="text-align:center">
+                    <MudIcon Icon="@(context.RequiresDirectMgr ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Cancel)"
+                             Color="@(context.RequiresDirectMgr ? Color.Success : Color.Default)" Size="Size.Small" />
+                </MudTd>
+                <MudTd DataLabel="HR" Style="text-align:center">
+                    <MudIcon Icon="@(context.RequiresHr ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Cancel)"
+                             Color="@(context.RequiresHr ? Color.Success : Color.Default)" Size="Size.Small" />
+                </MudTd>
+                <MudTd DataLabel="QLCC" Style="text-align:center">
+                    <MudIcon Icon="@(context.RequiresSeniorMgr ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Cancel)"
+                             Color="@(context.RequiresSeniorMgr ? Color.Success : Color.Default)" Size="Size.Small" />
+                </MudTd>
+                <MudTd DataLabel="Trạng thái" Style="text-align:center">
+                    <MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Error)" Size="Size.Small" Variant="Variant.Text">
+                        @(context.IsActive ? "Hoạt động" : "Không hoạt động")
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Thao tác" Style="text-align:right">
+                    <div class="d-flex justify-end gap-1">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                       Color="Color.Primary"
+                                       Size="Size.Small"
+                                       OnClick="@(() => EditTemplate(context.Id))"
+                                       title="Chỉnh sửa chi tiết" />
+                        <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
+                                       Color="Color.Info"
+                                       Size="Size.Small"
+                                       OnClick="@(() => CloneTemplateAsync(context))"
+                                       title="Tạo bản sao" />
+                        <MudIconButton Icon="@(context.IsActive ? Icons.Material.Filled.ToggleOn : Icons.Material.Filled.ToggleOff)"
+                                       Color="@(context.IsActive ? Color.Success : Color.Default)"
+                                       Size="Size.Small"
+                                       OnClick="@(() => ToggleStatusAsync(context))"
+                                       title="@(context.IsActive ? "Vô hiệu hóa" : "Kích hoạt")" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                       Color="Color.Error"
+                                       Size="Size.Small"
+                                       OnClick="@(() => DeleteTemplateAsync(context))"
+                                       title="Xóa biểu mẫu" />
+                    </div>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Align="Align.Center" Color="Color.Secondary" Class="pa-4">Chưa có biểu mẫu đánh giá nào được định nghĩa.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    }
+</KpiPageShell>
+
+<KpiConfirmDialog @bind-Visible="_deleteConfirmOpen"
+                  Title="Xác nhận xóa biểu mẫu"
+                  Message="@_deleteConfirmMessage"
+                  Detail="Hành động này không thể hoàn tác. Nếu đã có phiếu đánh giá sử dụng mẫu này, hệ thống sẽ tự động chuyển sang trạng thái vô hiệu hóa."
+                  ConfirmText="Xóa biểu mẫu"
+                  ConfirmColor="Color.Error"
+                  Icon="@Icons.Material.Filled.Delete"
+                  IconColor="Color.Error"
+                  OnConfirm="ExecuteDeleteTemplateAsync" />
+
+<MudDialog @bind-Visible="_importDialogOpen" Options="@(new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true })">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.UploadFile" Class="mr-2" />
+            Import biểu mẫu từ Excel / Zip
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+            Chọn một hoặc nhiều file Excel (<b>.xlsx</b>) hoặc tệp nén (<b>.zip</b>) chứa biểu mẫu đánh giá KPI. Hệ thống sẽ tự động nhận diện và lưu biểu mẫu dưới dạng <b>Không hoạt động</b>.
+        </MudText>
+        <MudFileUpload T="IReadOnlyList<IBrowserFile>"
+                       Accept=".xlsx,.zip"
+                       FilesChanged="OnImportFilesSelected"
+                       MaximumFileCount="10"
+                       Disabled="_importing">
+            <ActivatorContent>
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.AttachFile"
+                           FullWidth="true"
+                           Disabled="_importing">
+                    Chọn một hoặc nhiều file (.xlsx, .zip)
+                </MudButton>
+            </ActivatorContent>
+        </MudFileUpload>
+
+        @if (_importFilesList.Count > 0)
+        {
+            <MudList T="object" Class="mt-3" Style="max-height: 250px; overflow-y: auto;">
+                @foreach (var item in _importFilesList)
+                {
+                    <MudListItem Icon="@GetFileIcon(item)" IconColor="@GetStatusColor(item.Status)">
+                        <div class="d-flex justify-space-between align-center">
+                            <div>
+                                <MudText Typo="Typo.body2" Style="word-break: break-all;">@item.File.Name</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    @((item.File.Size / 1024.0).ToString("0.#")) KB | 
+                                    <MudText Typo="Typo.caption" Color="@GetStatusColor(item.Status)" Inline="true" Style="font-weight: 500;">
+                                        @item.Status
+                                    </MudText>
+                                </MudText>
+                                @if (!string.IsNullOrEmpty(item.ErrorMessage))
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Error" Class="d-block mt-1">
+                                        Lỗi: @item.ErrorMessage
+                                    </MudText>
+                                }
+                            </div>
+                            
+                            @if (item.TemplateId.HasValue)
+                            {
+                                <MudButton Variant="Variant.Text" 
+                                           Color="Color.Primary" 
+                                           Size="Size.Small"
+                                           OnClick="@(() => GoToEditPage(item.TemplateId.Value))">
+                                    Review
+                                </MudButton>
+                            }
+                        </div>
+
+                        @if (item.ZipResults.Count > 0)
+                        {
+                            <div class="pl-6 mt-2 border-l-2 border-gray-200">
+                                @foreach (var sub in item.ZipResults)
+                                {
+                                    <div class="d-flex align-center gap-2 py-1">
+                                        <MudIcon Icon="@(sub.Success ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Error)" 
+                                                 Color="@(sub.Success ? Color.Success : Color.Error)" 
+                                                 Size="Size.Small" />
+                                        <div>
+                                            <MudText Typo="Typo.caption" Style="font-weight: 500;">@sub.FileName</MudText>
+                                            @if (sub.Success && sub.TemplateId.HasValue)
+                                            {
+                                                <MudLink Typo="Typo.caption" Href="@($"/admin/templates/edit/{sub.TemplateId.Value}")" Class="ml-2">
+                                                    [Review]
+                                                </MudLink>
+                                            }
+                                            @if (!sub.Success && !string.IsNullOrEmpty(sub.Error))
+                                            {
+                                                <MudText Typo="Typo.caption" Color="Color.Error" Class="d-block">
+                                                    Lỗi: @sub.Error
+                                                </MudText>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </MudListItem>
+                }
+            </MudList>
+        }
+
+        @if (_importing)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-3" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => { _importDialogOpen = false; _importFilesList.Clear(); })" Disabled="_importing">Đóng</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   OnClick="ExecuteImportAsync"
+                   Disabled="@(_importFilesList.Count == 0 || _importing)"
+                   StartIcon="@Icons.Material.Filled.CloudUpload">
+            Import
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<AdminFormTemplateDto> _templates = new();
+    private bool _loading = true;
+
+    private bool _deleteConfirmOpen;
+    private AdminFormTemplateDto? _templateToDelete;
+    private string _deleteConfirmMessage = "";
+
+    private bool _importDialogOpen;
+    private bool _importing;
+    private List<ImportFileItem> _importFilesList = new();
+
+    private sealed class ImportFileItem
+    {
+        public IBrowserFile File { get; set; } = null!;
+        public string Status { get; set; } = "Chờ import";
+        public string? ErrorMessage { get; set; }
+        public int? TemplateId { get; set; }
+        public List<ExcelImportResultDto> ZipResults { get; set; } = new();
+    }
+
+    private void OnImportFilesSelected(IReadOnlyList<IBrowserFile> files)
+    {
+        _importFilesList.Clear();
+        foreach (var file in files)
+        {
+            _importFilesList.Add(new ImportFileItem
+            {
+                File = file,
+                Status = "Chờ import"
+            });
+        }
+    }
+
+    private string GetFileIcon(ImportFileItem item)
+    {
+        if (item.Status == "Đang xử lý")
+            return Icons.Material.Filled.Autorenew;
+        if (item.Status == "Thành công" || item.Status == "Thành công một phần")
+            return Icons.Material.Filled.CheckCircle;
+        if (item.Status == "Lỗi")
+            return Icons.Material.Filled.Error;
+        return item.File.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) 
+            ? Icons.Material.Filled.FolderZip 
+            : Icons.Material.Filled.InsertDriveFile;
+    }
+
+    private Color GetStatusColor(string status)
+    {
+        return status switch
+        {
+            "Đang xử lý" => Color.Info,
+            "Thành công" => Color.Success,
+            "Thành công một phần" => Color.Warning,
+            "Lỗi" => Color.Error,
+            _ => Color.Secondary
+        };
+    }
+
+    private void GoToEditPage(int templateId)
+    {
+        _importDialogOpen = false;
+        Navigation.NavigateTo($"/admin/templates/edit/{templateId}");
+    }
+
+    private async Task ExecuteImportAsync()
+    {
+        if (_importFilesList.Count == 0) return;
+
+        _importing = true;
+        try
+        {
+            var successCount = 0;
+            var failCount = 0;
+
+            foreach (var item in _importFilesList)
+            {
+                if (item.Status == "Thành công")
+                    continue;
+
+                item.Status = "Đang xử lý";
+                item.ErrorMessage = null;
+                item.ZipResults.Clear();
+                StateHasChanged();
+
+                try
+                {
+                    using var stream = item.File.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+                    var (success, response, error) = await EvaluationService.ImportTemplateFromExcelAsync(stream, item.File.Name);
+
+                    if (success && response != null)
+                    {
+                        item.TemplateId = response.TemplateId;
+                        if (response.IsZip && response.Results != null)
+                        {
+                            item.ZipResults = response.Results;
+                            var zipSuccesses = response.Results.Count(r => r.Success);
+                            var zipFailures = response.Results.Count(r => !r.Success);
+                            
+                            item.Status = zipFailures == 0 
+                                ? "Thành công" 
+                                : zipSuccesses > 0 ? "Thành công một phần" : "Lỗi";
+                                
+                            successCount += zipSuccesses;
+                            failCount += zipFailures;
+                        }
+                        else
+                        {
+                            item.Status = "Thành công";
+                            successCount++;
+                        }
+                    }
+                    else
+                    {
+                        item.Status = "Lỗi";
+                        item.ErrorMessage = error ?? "Import thất bại.";
+                        failCount++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    item.Status = "Lỗi";
+                    item.ErrorMessage = ex.Message;
+                    failCount++;
+                }
+
+                StateHasChanged();
+            }
+
+            if (failCount == 0)
+            {
+                Snackbar.Add($"Import thành công tất cả biểu mẫu!", Severity.Success);
+            }
+            else if (successCount > 0)
+            {
+                Snackbar.Add($"Import hoàn tất: {successCount} thành công, {failCount} thất bại.", Severity.Warning);
+            }
+            else
+            {
+                Snackbar.Add("Import thất bại. Vui lòng kiểm tra lỗi chi tiết từng file.", Severity.Error);
+            }
+
+            await LoadTemplatesAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Lỗi xử lý: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _importing = false;
+            StateHasChanged();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTemplatesAsync();
+    }
+
+    private async Task LoadTemplatesAsync()
+    {
+        _loading = true;
+        try
+        {
+            _templates = await EvaluationService.GetAdminTemplatesAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Lỗi tải biểu mẫu: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string FormatTargetRole(string role) => role switch
+    {
+        RoleConstants.Employee => "Nhân viên (NV)",
+        RoleConstants.MiddleManager => "QL Cấp trung (QLCT)",
+        RoleConstants.SeniorManager => "QL Cấp cao (QLCC)",
+        _ => role
+    };
+
+    private void CreateNewTemplate()
+    {
+        Navigation.NavigateTo("/admin/templates/create");
+    }
+
+    private void EditTemplate(int id)
+    {
+        Navigation.NavigateTo($"/admin/templates/edit/{id}");
+    }
+
+    private async Task ToggleStatusAsync(AdminFormTemplateDto template)
+    {
+        var updated = new AdminFormTemplateDto
+        {
+            Id = template.Id,
+            Name = template.Name,
+            TargetRole = template.TargetRole,
+            WorkflowId = template.WorkflowId,
+            RequiresDirectMgr = template.RequiresDirectMgr,
+            RequiresHr = template.RequiresHr,
+            RequiresSeniorMgr = template.RequiresSeniorMgr,
+            IsActive = !template.IsActive
+        };
+
+        var details = await EvaluationService.GetAdminTemplateDetailsAsync(template.Id);
+        if (details != null)
+        {
+            updated.Sections = details.Sections;
+        }
+
+        var (success, error) = await EvaluationService.SaveAdminTemplateAsync(updated);
+        if (success)
+        {
+            template.IsActive = !template.IsActive;
+            Snackbar.Add($"Đã {(template.IsActive ? "kích hoạt" : "vô hiệu hóa")} biểu mẫu thành công.", Severity.Success);
+        }
+        else
+        {
+            Snackbar.Add($"Không thay đổi được trạng thái: {error}", Severity.Error);
+        }
+    }
+
+    private void DeleteTemplateAsync(AdminFormTemplateDto template)
+    {
+        _templateToDelete = template;
+        _deleteConfirmMessage = $"Bạn có chắc chắn muốn xóa biểu mẫu '{template.Name}'?";
+        _deleteConfirmOpen = true;
+    }
+
+    private async Task ExecuteDeleteTemplateAsync()
+    {
+        if (_templateToDelete == null) return;
+
+        var (success, message) = await EvaluationService.DeleteAdminTemplateAsync(_templateToDelete.Id);
+        if (success)
+        {
+            Snackbar.Add(message ?? "Đã xóa biểu mẫu thành công.", Severity.Success);
+            await LoadTemplatesAsync();
+        }
+        else
+        {
+            Snackbar.Add($"Xóa biểu mẫu thất bại: {message}", Severity.Error);
+        }
+        _templateToDelete = null;
+    }
+
+    private async Task CloneTemplateAsync(AdminFormTemplateDto template)
+    {
+        var (success, clonedId, error) = await EvaluationService.CloneAdminTemplateAsync(template.Id);
+        if (success)
+        {
+            Snackbar.Add($"Đã tạo bản sao biểu mẫu '{template.Name}' thành công.", Severity.Success);
+            if (clonedId.HasValue)
+            {
+                Navigation.NavigateTo($"/admin/templates/edit/{clonedId.Value}");
+            }
+            else
+            {
+                await LoadTemplatesAsync();
+            }
+        }
+        else
+        {
+            Snackbar.Add($"Tạo bản sao thất bại: {error}", Severity.Error);
+        }
+    }
+}

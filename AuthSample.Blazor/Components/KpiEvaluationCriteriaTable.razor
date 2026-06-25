@@ -1,0 +1,86 @@
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+
+<KpiContentCard Title="@EvaluationFormLabels.CriteriaSectionTitle(TargetRole)">
+    <MudTable T="KpiEvaluationCriteriaRow" Items="Rows" Hover="true" Striped="true"
+              Breakpoint="Breakpoint.Sm" Dense="false" Elevation="0" RowClassFunc="RowClass">
+        <HeaderContent>
+            <MudTh>Nhóm / Tiêu chí</MudTh>
+            <MudTh>Trọng số</MudTh>
+            @if (ShowSelfColumn)
+            {
+                <MudTh>@SelfColumnLabel</MudTh>
+            }
+            <MudTh>@ManagerColumnLabel</MudTh>
+        </HeaderContent>
+        <RowTemplate Context="crit">
+            <MudTd DataLabel="Nhóm / Tiêu chí">
+                @if (crit.IsSectionHeader)
+                {
+                    <strong>@crit.SectionName</strong>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Class="pl-4">@crit.CriterionName</MudText>
+                }
+            </MudTd>
+            <MudTd DataLabel="Trọng số">
+                @if (crit.IsSectionHeader)
+                {
+                    <strong>@crit.SectionWeight%</strong>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2">@crit.Weight%</MudText>
+                }
+            </MudTd>
+            @if (ShowSelfColumn)
+            {
+                <MudTd DataLabel="@SelfColumnLabel">
+                    @if (!crit.IsSectionHeader)
+                    {
+                        @if (IsStepCompleted || !CanEditSelfScore)
+                        {
+                            <MudText Typo="Typo.body2">@(crit.SelfScore?.ToString("0.##") ?? "—")</MudText>
+                        }
+                        else
+                        {
+                            <MudNumericField T="decimal?" @bind-Value="crit.SelfScore" Min="0" Max="@crit.MaxScore"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                        }
+                    }
+                </MudTd>
+            }
+            <MudTd DataLabel="@ManagerColumnLabel">
+                @if (!crit.IsSectionHeader)
+                {
+                    @if (!CanEditManagerScore(crit.EvaluatedBy))
+                    {
+                        <MudText Typo="Typo.body2">@(crit.ManagerOrHrScore?.ToString("0.##") ?? "—")</MudText>
+                    }
+                    else
+                    {
+                        <MudNumericField T="decimal?" @bind-Value="crit.ManagerOrHrScore" Min="0" Max="@crit.MaxScore"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" HideSpinButtons="true" />
+                    }
+                }
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+</KpiContentCard>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<KpiEvaluationCriteriaRow> Rows { get; set; } = Array.Empty<KpiEvaluationCriteriaRow>();
+    [Parameter] public string TargetRole { get; set; } = string.Empty;
+    [Parameter] public bool IsMiddleManagerPipeline { get; set; }
+    [Parameter] public bool IsStepCompleted { get; set; }
+    [Parameter] public bool CanEditSelfScore { get; set; }
+    [Parameter, EditorRequired] public Func<string, bool> CanEditManagerScore { get; set; } = _ => false;
+
+    private bool ShowSelfColumn => EvaluationFormLabels.CriteriaColumns(TargetRole).ShowSelfColumn;
+    private string SelfColumnLabel => EvaluationFormLabels.CriteriaColumns(TargetRole).SelfColumn;
+    private string ManagerColumnLabel => EvaluationFormLabels.CriteriaColumns(TargetRole).ManagerColumn;
+
+    private static string RowClass(KpiEvaluationCriteriaRow item, int _) =>
+        item.IsSectionHeader ? "kpi-criteria-section-row" : "";
+}

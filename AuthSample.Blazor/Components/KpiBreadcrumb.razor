@@ -1,0 +1,12 @@
+@if (Items.Count > 0)
+{
+    <MudBreadcrumbs Items="_mudItems" Class="kpi-breadcrumb" />
+}
+
+@code {
+    [Parameter] public IReadOnlyList<KpiBreadcrumbItem> Items { get; set; } = Array.Empty<KpiBreadcrumbItem>();
+
+    private List<BreadcrumbItem> _mudItems => Items
+        .Select(i => new BreadcrumbItem(i.Text, i.Href, i.Disabled || string.IsNullOrEmpty(i.Href)))
+        .ToList();
+}

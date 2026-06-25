@@ -1,0 +1,111 @@
+@using AuthSample.Blazor.Models
+
+@{
+    var indent = IndentLevel > 0 ? IndentLevel : (IsChild ? 1 : 0);
+    var mlClass = indent switch
+    {
+        >= 2 => "ml-8",
+        1 => "ml-4",
+        _ => ""
+    };
+    var isDisabled = CanEdit && !KpiSalaryAdjustmentValidation.IsFieldEnabled(Section, Field);
+}
+
+@if (Field.FieldType == "group")
+{
+    <MudText Class="@($"mt-3 {mlClass}")"><strong>@Field.Label</strong></MudText>
+}
+else if (Field.FieldType == "checkbox")
+{
+    var isChecked = string.Equals(Field.Value, "true", StringComparison.OrdinalIgnoreCase);
+    if (CanEdit)
+    {
+        <MudCheckBox T="bool" Value="isChecked" ValueChanged="@((bool v) => OnCheckboxChanged.InvokeAsync(v))"
+                     Class="@($"mt-1 {mlClass}")" Dense="true" Disabled="@isDisabled">
+            @if (!IsChild)
+            {
+                <strong>@Field.Label</strong>
+            }
+            else
+            {
+                @Field.Label
+            }
+        </MudCheckBox>
+    }
+    else
+    {
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="@($"mt-1 {mlClass}")">
+            <MudIcon Icon="@(isChecked ? Icons.Material.Filled.CheckBox : Icons.Material.Filled.CheckBoxOutlineBlank)"
+                     Size="Size.Small" />
+            @if (!IsChild)
+            {
+                <MudText Typo="Typo.body2"><strong>@Field.Label</strong></MudText>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2">@Field.Label</MudText>
+            }
+        </MudStack>
+    }
+}
+else if (Field.FieldType == "text")
+{
+    var isNumeric = Field.Label.Contains("Mức lương đề xuất", StringComparison.OrdinalIgnoreCase);
+    if (CanEdit)
+    {
+        if (isNumeric)
+        {
+            var parsedValue = decimal.TryParse(Field.Value, out var d) ? (decimal?)d : null;
+            <MudNumericField T="decimal?" Value="parsedValue"
+                             ValueChanged="@((decimal? v) => Field.Value = v?.ToString())"
+                             Label="@Field.Label" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Class="@($"mt-1 {mlClass}")" Immediate="true" Disabled="@isDisabled" />
+        }
+        else
+        {
+            <MudTextField @bind-Value="Field.Value" Label="@Field.Label"
+                          Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Class="@($"mt-1 {mlClass}")" Immediate="true" Disabled="@isDisabled" />
+        }
+    }
+    else
+    {
+        <MudStack Spacing="0" Class="@($"mt-1 {mlClass}")">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">@Field.Label</MudText>
+            <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(Field.Value) ? "—" : Field.Value)</MudText>
+        </MudStack>
+    }
+}
+else
+{
+    if (!IsChild)
+    {
+        <MudText Class="@($"mt-3 {mlClass}")"><strong>@Field.Label</strong></MudText>
+    }
+    else
+    {
+        <MudText Class="@($"mt-2 {mlClass}")"><i>@Field.Label</i></MudText>
+    }
+
+    if (CanEdit)
+    {
+        <MudTextField @bind-Value="Field.Value" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="@mlClass"
+                      Lines="@(IsChild ? 2 : 3)" Immediate="true" Disabled="@isDisabled" />
+    }
+    else
+    {
+        <MudPaper Class="@($"kpi-readonly-field mt-1 {mlClass}")" Elevation="0">
+            <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(Field.Value) ? "—" : Field.Value)</MudText>
+        </MudPaper>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public EvaluationSectionDto Section { get; set; } = default!;
+    [Parameter, EditorRequired] public FormFieldValueDto Field { get; set; } = default!;
+    [Parameter] public bool IsChild { get; set; }
+    [Parameter] public int IndentLevel { get; set; }
+    [Parameter] public bool CanEdit { get; set; }
+    [Parameter] public EventCallback<bool> OnCheckboxChanged { get; set; }
+}

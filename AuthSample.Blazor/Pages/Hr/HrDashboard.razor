@@ -1,0 +1,409 @@
+@page "/hr/dashboard"
+@using AuthSample.Blazor.Auth
+@using AuthSample.Blazor.Helpers
+@using AuthSample.Blazor.Models
+@using AuthSample.Blazor.Services
+@attribute [Authorize(Roles = $"{RoleConstants.HR},{RoleConstants.Admin}")]
+@inject IHrDashboardApiService DashboardService
+@inject IEvaluationApiService EvaluationService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>Báo cáo KPI — HR</PageTitle>
+
+<KpiPageShell>
+    <KpiBreadcrumb Items="@(new List<KpiBreadcrumbItem> {
+        new() { Text = "Trang chủ", Href = "/" },
+        new() { Text = "Nhân sự (HR)", Href = "/hr/employees" },
+        new() { Text = "Báo cáo KPI", Disabled = true }
+    })" />
+    <KpiPageHeader Title="Báo cáo KPI"
+                   Icon="@Icons.Material.Filled.Analytics"
+                   Subtitle="Thống kê tổng hợp kết quả đánh giá KPI phân nhóm theo Nhân viên (NV), QL Cấp trung (QLCT) và theo dạng Biểu mẫu." />
+
+    @if (_filtersLoading)
+    {
+        <KpiLoadingPanel />
+    }
+    else
+    {
+        <KpiFilterPanel>
+            <MudGrid>
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="int?" Label="Kỳ đánh giá" @bind-Value="_periodId" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        @foreach (var period in _periods)
+                        {
+                            <MudSelectItem T="int?" Value="@period.Id">@period.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSelect T="int?" Label="Phòng ban" @bind-Value="_departmentId" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        @foreach (var dept in _departments)
+                        {
+                            <MudSelectItem T="int?" Value="@dept.Id">@dept.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="4" Class="d-flex align-end gap-2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadDashboard" StartIcon="@Icons.Material.Filled.Refresh" FullWidth="true">
+                        Cập nhật
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="ExportExcel" StartIcon="@Icons.Material.Filled.Download" Disabled="_exporting">
+                        Excel
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </KpiFilterPanel>
+
+        <MudTabs ActivePanelIndex="_activeTab" ActivePanelIndexChanged="OnTabChanged" Elevation="1" Rounded="true" Color="Color.Primary" ApplyEffectsToContainer="true" Class="my-4">
+            <MudTabPanel Text="Nhân viên (NV)" Icon="@Icons.Material.Filled.People" />
+            <MudTabPanel Text="QL Cấp trung (QLCT)" Icon="@Icons.Material.Filled.SupervisorAccount" />
+            <MudTabPanel Text="Theo Biểu mẫu" Icon="@Icons.Material.Filled.Description" />
+        </MudTabs>
+
+        @if (_loading)
+        {
+            <KpiLoadingPanel />
+        }
+        else if (_dashboard is null)
+        {
+            <MudAlert Severity="Severity.Warning">Không tải được dữ liệu báo cáo.</MudAlert>
+        }
+        else
+        {
+            <MudGrid Class="mb-4">
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Tổng phiếu</MudText>
+                        <MudText Typo="Typo.h4">@_dashboard.Summary.TotalEvaluations</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Hoàn thành</MudText>
+                        <MudText Typo="Typo.h4" Color="Color.Success">@_dashboard.Summary.CompletedCount</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Đang xử lý</MudText>
+                        <MudText Typo="Typo.h4" Color="Color.Info">@_dashboard.Summary.InProgressCount</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Điểm TB (hoàn thành)</MudText>
+                        <MudText Typo="Typo.h4">
+                            @(_dashboard.Summary.AverageScore?.ToString("0.##") ?? "—")
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            @if (_activeTab == 2)
+            {
+                <KpiContentCard Title="Thống kê tổng hợp theo Biểu mẫu">
+                    <MudTable Items="@_dashboard.ByTemplate" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+                        <HeaderContent>
+                            <MudTh>Tên biểu mẫu</MudTh>
+                            <MudTh>Đối tượng áp dụng</MudTh>
+                            <MudTh Style="text-align:right">Tổng phiếu</MudTh>
+                            <MudTh Style="text-align:right">Hoàn thành</MudTh>
+                            <MudTh Style="text-align:right">Đang thực hiện</MudTh>
+                            <MudTh Style="text-align:right">Điểm TB</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Tên biểu mẫu">@context.TemplateName</MudTd>
+                            <MudTd DataLabel="Đối tượng áp dụng">
+                                @(context.TargetRole == RoleConstants.Employee ? "Nhân viên (NV)" : 
+                                  context.TargetRole == RoleConstants.MiddleManager ? "QL Cấp trung (QLCT)" : context.TargetRole)
+                            </MudTd>
+                            <MudTd DataLabel="Tổng phiếu" Style="text-align:right">@context.EvaluationCount</MudTd>
+                            <MudTd DataLabel="Hoàn thành" Style="text-align:right">@context.CompletedCount</MudTd>
+                            <MudTd DataLabel="Đang thực hiện" Style="text-align:right">@context.InProgressCount</MudTd>
+                            <MudTd DataLabel="Điểm TB" Style="text-align:right">
+                                <MudText Typo="Typo.body2" Color="Color.Primary"><b>@(context.AverageScore?.ToString("0.##") ?? "—")</b></MudText>
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Không có dữ liệu biểu mẫu nào trong bộ lọc hiện tại.</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                </KpiContentCard>
+            }
+            else
+            {
+                <MudGrid>
+                    <MudItem xs="12" lg="7">
+                        <KpiContentCard Title="Điểm trung bình theo phòng ban">
+                            @if (_deptChartLabels.Length == 0)
+                            {
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">Chưa có phiếu hoàn thành có điểm.</MudText>
+                            }
+                            else
+                            {
+                                <MudChart T="double"
+                                          ChartType="ChartType.Bar"
+                                          ChartSeries="@_deptChartSeries"
+                                          ChartLabels="@_deptChartLabels"
+                                          Width="100%"
+                                          Height="320px"
+                                          ChartOptions="@_barChartOptions" />
+                            }
+                        </KpiContentCard>
+                    </MudItem>
+                    <MudItem xs="12" lg="5">
+                        <KpiContentCard Title="Phân bố trạng thái">
+                            @if (_statusChartLabels.Length == 0)
+                            {
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">Không có dữ liệu.</MudText>
+                            }
+                            else
+                            {
+                                <MudChart T="double"
+                                          ChartType="ChartType.Pie"
+                                          ChartSeries="@_statusChartSeries"
+                                          ChartLabels="@_statusChartLabels"
+                                          Width="100%"
+                                          Height="320px" />
+                            }
+                        </KpiContentCard>
+                    </MudItem>
+                </MudGrid>
+
+                <KpiContentCard Title="Top nhân viên xuất sắc" Class="mt-4">
+                    <MudTable Items="@_dashboard.TopPerformers" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+                        <HeaderContent>
+                            <MudTh>Hạng</MudTh>
+                            <MudTh>Mã</MudTh>
+                            <MudTh>Họ tên</MudTh>
+                            <MudTh>Phòng ban</MudTh>
+                            <MudTh>Kỳ</MudTh>
+                            <MudTh Style="text-align:right">Điểm</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Hạng">@(_dashboard.TopPerformers.IndexOf(context) + 1)</MudTd>
+                            <MudTd DataLabel="Mã">@(context.EvaluateeCode ?? "—")</MudTd>
+                            <MudTd DataLabel="Họ tên">@context.EvaluateeName</MudTd>
+                            <MudTd DataLabel="Phòng ban">@(context.DepartmentName ?? "—")</MudTd>
+                            <MudTd DataLabel="Kỳ">@context.PeriodName</MudTd>
+                            <MudTd DataLabel="Điểm" Style="text-align:right">
+                                <MudText Typo="Typo.body2" Color="Color.Primary"><b>@context.TotalScore.ToString("0.##")</b></MudText>
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Chưa có phiếu hoàn thành có điểm trong bộ lọc hiện tại.</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                </KpiContentCard>
+
+                <KpiContentCard Title="Chi tiết theo phòng ban" Class="mt-4">
+                    <MudTable Items="@_dashboard.ByDepartment" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+                        <HeaderContent>
+                            <MudTh>Phòng ban</MudTh>
+                            <MudTh Style="text-align:right">Tổng phiếu</MudTh>
+                            <MudTh Style="text-align:right">Hoàn thành</MudTh>
+                            <MudTh Style="text-align:right">Điểm TB</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Phòng ban">@context.DepartmentName</MudTd>
+                            <MudTd DataLabel="Tổng phiếu" Style="text-align:right">@context.EvaluationCount</MudTd>
+                            <MudTd DataLabel="Hoàn thành" Style="text-align:right">@context.CompletedCount</MudTd>
+                            <MudTd DataLabel="Điểm TB" Style="text-align:right">
+                                @(context.AverageScore?.ToString("0.##") ?? "—")
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </KpiContentCard>
+            }
+        }
+    }
+</KpiPageShell>
+
+@code {
+    private bool _filtersLoading = true;
+    private bool _loading;
+    private bool _exporting;
+    private HrDashboardDto? _dashboard;
+    private List<EvaluationPeriodDto> _periods = [];
+    private List<DepartmentDto> _departments = [];
+    private int? _periodId;
+    private int? _departmentId;
+    private int _activeTab = 0;
+
+    private List<ChartSeries<double>> _deptChartSeries = [];
+    private string[] _deptChartLabels = [];
+    private List<ChartSeries<double>> _statusChartSeries = [];
+    private string[] _statusChartLabels = [];
+    private readonly BarChartOptions _barChartOptions = new() { YAxisTicks = 5, MaxNumYAxisTicks = 10 };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _periods = await EvaluationService.GetPeriodsAsync(includeExpired: true);
+            _departments = await EvaluationService.GetDepartmentsAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Không tải bộ lọc: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _filtersLoading = false;
+        }
+
+        await LoadDashboard();
+    }
+
+    private async Task OnTabChanged(int index)
+    {
+        _activeTab = index;
+        await LoadDashboard();
+    }
+
+    private string? GetCurrentTargetRole() => _activeTab switch
+    {
+        0 => RoleConstants.Employee,
+        1 => RoleConstants.MiddleManager,
+        _ => null
+    };
+
+    private async Task LoadDashboard()
+    {
+        _loading = true;
+        try
+        {
+            _dashboard = await DashboardService.GetDashboardAsync(_periodId, _departmentId, GetCurrentTargetRole());
+            BuildCharts();
+        }
+        catch (Exception ex)
+        {
+            _dashboard = null;
+            Snackbar.Add($"Lỗi tải báo cáo: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void BuildCharts()
+    {
+        if (_dashboard is null)
+            return;
+
+        var deptWithScores = _dashboard.ByDepartment
+            .Where(d => d.AverageScore.HasValue)
+            .OrderByDescending(d => d.AverageScore)
+            .Take(12)
+            .ToList();
+
+        _deptChartLabels = deptWithScores.Select(d => TruncateLabel(d.DepartmentName, 18)).ToArray();
+        var deptScores = deptWithScores.Select(d => (double)d.AverageScore!.Value).ToArray();
+        _deptChartSeries =
+        [
+            new ChartSeries<double>
+            {
+                Name = "Điểm TB",
+                Data = new ChartData<double>(deptScores)
+            }
+        ];
+
+        _statusChartLabels = _dashboard.StatusBreakdown
+            .Select(s => FormatStatusLabel(s.Status))
+            .ToArray();
+        var statusCounts = _dashboard.StatusBreakdown.Select(s => (double)s.Count).ToArray();
+        _statusChartSeries = statusCounts.AsChartDataSet();
+    }
+
+    private async Task ExportExcel()
+    {
+        _exporting = true;
+        try
+        {
+            var bytes = await DashboardService.ExportExcelAsync(_periodId, _departmentId, GetCurrentTargetRole());
+            if (bytes is null || bytes.Length == 0)
+            {
+                Snackbar.Add("Không có dữ liệu để xuất.", Severity.Warning);
+                return;
+            }
+
+            var base64 = Convert.ToBase64String(bytes);
+            var fileName = GetExportFileName();
+            await JS.InvokeVoidAsync("kpiDownloadFile", fileName, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", base64);
+            Snackbar.Add($"Đã tải file Excel {fileName} thành công.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Xuất file thất bại: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private string GetExportFileName()
+    {
+        var tabName = _activeTab switch
+        {
+            0 => "Bao-cao-KPI-Nhan-vien",
+            1 => "Bao-cao-KPI-Quan-ly-cap-trung",
+            2 => "Bao-cao-KPI-Tong-hop-bieu-mau",
+            _ => "Bao-cao-KPI"
+        };
+
+        var period = _periods.FirstOrDefault(p => p.Id == _periodId);
+        var periodName = period != null ? CleanFileName(period.Name) : null;
+
+        var dept = _departments.FirstOrDefault(d => d.Id == _departmentId);
+        var deptName = dept != null ? CleanFileName(dept.Name) : null;
+
+        var parts = new List<string> { tabName };
+        if (!string.IsNullOrEmpty(periodName))
+        {
+            parts.Add(periodName);
+        }
+        if (!string.IsNullOrEmpty(deptName))
+        {
+            parts.Add(deptName);
+        }
+        parts.Add(DateTime.Now.ToString("yyyyMMdd-HHmm"));
+
+        return string.Join("_", parts) + ".xlsx";
+    }
+
+    private static string CleanFileName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return string.Empty;
+
+        var temp = name.Replace("/", "-").Replace("\\", "-");
+        var invalidChars = System.IO.Path.GetInvalidFileNameChars();
+        foreach (var c in invalidChars)
+        {
+            temp = temp.Replace(c.ToString(), "");
+        }
+        return temp.Trim();
+    }
+
+    private static string TruncateLabel(string value, int max)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length <= max)
+            return value;
+        return value[..(max - 1)] + "…";
+    }
+
+    private static string FormatStatusLabel(string status) => status switch
+    {
+        EvaluationStatusConstants.Draft => "Nháp",
+        EvaluationStatusConstants.InProgress => "Đang TH",
+        EvaluationStatusConstants.Completed => "Hoàn thành",
+        EvaluationStatusConstants.Pending => "Chờ",
+        EvaluationStatusConstants.Rejected => "Trả lại",
+        EvaluationStatusConstants.Skipped => "Bỏ qua",
+        _ => status
+    };
+}

@@ -1,0 +1,105 @@
+.kpi-nav-menu {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100vh - 120px);
+    padding: 0.5rem 0.65rem;
+}
+
+.kpi-nav-menu-inner {
+    flex: 1;
+}
+
+.kpi-nav-menu ::deep .mud-nav-link {
+    border-radius: 6px;
+    margin: 2px 0;
+    font-size: 0.875rem;
+    font-weight: 500;
+    min-height: 40px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.kpi-nav-menu ::deep .mud-nav-link .mud-icon-root {
+    color: rgba(255, 255, 255, 0.55) !important;
+}
+
+.kpi-nav-menu ::deep .mud-nav-link:hover {
+    background: var(--kpi-sidebar-hover);
+    color: #f8fafc;
+}
+
+.kpi-nav-menu ::deep .mud-nav-link:hover .mud-icon-root {
+    color: rgba(255, 255, 255, 0.85) !important;
+}
+
+.kpi-nav-menu ::deep .mud-nav-link.active {
+    background: var(--kpi-sidebar-active) !important;
+    color: #fff !important;
+    font-weight: 600;
+}
+
+.kpi-nav-menu ::deep .mud-nav-link.active .mud-icon-root,
+.kpi-nav-menu ::deep .mud-nav-link.active .mud-nav-link-text {
+    color: #93c5fd !important;
+}
+
+.kpi-nav-menu ::deep .mud-nav-group > .mud-nav-link {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.45) !important;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    min-height: 36px;
+    margin-top: 12px;
+}
+
+.kpi-nav-menu ::deep .mud-nav-group > .mud-nav-link .mud-icon-root {
+    color: rgba(255, 255, 255, 0.4) !important;
+}
+
+.kpi-nav-menu ::deep .mud-nav-group > .mud-nav-link:hover {
+    background: transparent;
+    color: rgba(255, 255, 255, 0.6) !important;
+}
+
+.kpi-nav-menu ::deep .mud-nav-group > .mud-nav-link.active {
+    background: transparent !important;
+    color: rgba(255, 255, 255, 0.55) !important;
+}
+
+.kpi-nav-menu ::deep .mud-nav-group .mud-collapse-container .mud-nav-link {
+    padding-left: 2.25rem !important;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
+    color: rgba(255, 255, 255, 0.68);
+}
+
+.kpi-nav-menu ::deep .mud-nav-group .mud-collapse-container .mud-nav-link.active {
+    background: var(--kpi-sidebar-active) !important;
+    color: #fff !important;
+}
+
+.kpi-nav-menu ::deep .mud-nav-group .mud-collapse-container .mud-nav-link.active .mud-icon-root {
+    color: #93c5fd !important;
+}
+
+.kpi-nav-footer {
+    margin-top: auto;
+    padding: 0.75rem 0.25rem 1rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.kpi-nav-footer ::deep .mud-nav-link {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.kpi-nav-footer ::deep .nav-logout:hover {
+    background: rgba(239, 68, 68, 0.15);
+    color: #fca5a5 !important;
+}
+
+.kpi-nav-footer ::deep .nav-logout.active {
+    background: rgba(239, 68, 68, 0.2) !important;
+    color: #fecaca !important;
+}

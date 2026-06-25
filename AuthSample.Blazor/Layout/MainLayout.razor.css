@@ -1,0 +1,64 @@
+.kpi-layout ::deep .kpi-appbar {
+    background: var(--kpi-surface) !important;
+    color: var(--kpi-text);
+    border-bottom: 1px solid var(--kpi-border);
+    box-shadow: var(--kpi-shadow-sm) !important;
+}
+
+.kpi-appbar-title {
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--kpi-text) !important;
+    letter-spacing: -0.01em;
+}
+
+.kpi-appbar-subtitle {
+    color: var(--kpi-text-muted) !important;
+    font-size: 0.75rem;
+}
+
+.kpi-appbar-logo {
+    background: var(--kpi-primary-soft) !important;
+    color: var(--kpi-primary) !important;
+}
+
+.kpi-user-chip {
+    background: var(--kpi-bg) !important;
+    border: 1px solid var(--kpi-border) !important;
+    color: var(--kpi-text) !important;
+    font-weight: 500;
+}
+
+/* Sidebar tối */
+.kpi-drawer ::deep .mud-drawer-content {
+    background: var(--kpi-sidebar) !important;
+    border-right: none;
+}
+
+.kpi-drawer-header {
+    padding: 1.25rem 1rem 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: transparent;
+}
+
+.kpi-drawer-avatar {
+    background: rgba(59, 130, 246, 0.2) !important;
+    color: #93c5fd !important;
+}
+
+.kpi-drawer-brand {
+    font-weight: 600;
+    color: #f8fafc;
+    line-height: 1.25;
+    font-size: 0.9375rem;
+}
+
+.kpi-drawer-tagline {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.75rem;
+}
+
+.kpi-main-content {
+    background-color: var(--kpi-bg);
+    min-height: 100vh;
+}
