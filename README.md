@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Hệ thống Đánh giá KPI (AuthSample)
 
 Hệ thống đánh giá KPI nội bộ dành cho doanh nghiệp, được phát triển trên nền tảng **Blazor WebAssembly** (MudBlazor) và **ASP.NET Core API** (.NET 10), sử dụng cơ sở dữ liệu **SQL Server** và xác thực qua **JWT Token**.
@@ -160,3 +161,6 @@ Khi tiến hành tạo mới một phiếu đánh giá, phương thức `CreateE
 | **Không tìm thấy file build output** | Cơ chế watch của dotnet bị gián đoạn dẫn đến file thực thi `.exe` bị khóa hoặc không được biên dịch lại. | Nhấn tổ hợp `Ctrl + C` để dừng tiến trình watch, sau đó chạy lệnh `dotnet build` thủ công và gõ `dotnet watch run` để chạy lại. |
 | **Lỗi trùng lặp dữ liệu biểu mẫu khi khởi tạo** | Chạy các tệp seed cũ trên DB đã thay đổi cấu trúc bảng. | Hệ thống đã chuyển đổi sang cấu trúc các class `Ensurer` (ví dụ: [SeniorManagerFormTemplateEnsurer.cs](file:///d:/KPISystem_Hao/AuthSample.Api/Data/SeniorManagerFormTemplateEnsurer.cs)) có cơ chế tự động kiểm tra sự tồn tại (Id/Name) trước khi thêm mới hoặc cập nhật bản ghi cũ. |
 
+=======
+# KPISystem
+>>>>>>> 4df1eb575fdab1cab487157090409485eb42b61a
